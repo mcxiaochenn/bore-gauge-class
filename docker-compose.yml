@@ -1,0 +1,19 @@
+services:
+  class:
+    image: ghcr.io/mcxiaochenn/bore-gauge-class:latest
+    build: .
+    container_name: bore-gauge-class
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      # 课堂口令：留空则每次启动随机生成，用 docker compose logs 看
+      CLASS_TOKEN: ""
+      # 域名/反代部署时填 https://你的域名，二维码固定指向它；直接暴露 8000 可以不填
+      PUBLIC_BASE_URL: ""
+    volumes:
+      # 命名卷：容器以非 root 用户运行，命名卷的权限由镜像初始化，开箱即用
+      - class-data:/data
+
+volumes:
+  class-data:

@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>内径百分表实训 · 教师端看板</title>
+<script src="/static/qrcode.js"></script>
+<style>
+*{box-sizing:border-box;}
+html,body{height:100%;}
+body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','Noto Sans SC',sans-serif;background:#eef2f7;color:#1e293b;-webkit-font-smoothing:antialiased;}
+.app{display:grid;grid-template-columns:332px 1fr;gap:14px;padding:14px;height:100vh;}
+
+/* ---------- 左侧 ---------- */
+.side{display:flex;flex-direction:column;gap:12px;min-height:0;}
+.brand{background:linear-gradient(135deg,#1d4ed8,#2563eb 55%,#0ea5e9);color:#fff;border-radius:16px;padding:16px 18px;}
+.brand-t{font-size:19px;font-weight:800;letter-spacing:-.3px;}
+.brand-s{font-size:11.5px;color:#dbeafe;margin-top:4px;letter-spacing:.04em;}
+
+.qrcard{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:14px;text-align:center;}
+.qr-title{font-size:14px;font-weight:800;color:#1e293b;}
+.qr-sub{font-size:11.5px;color:#64748b;margin-top:2px;}
+.qrbox{width:100%;aspect-ratio:1/1;max-width:230px;margin:10px auto 0;display:grid;place-items:center;border:1px solid #e2e8f0;border-radius:14px;background:#fff;overflow:hidden;}
+.qrbox svg{width:100%;height:100%;display:block;}
+.qrbox img{width:100%;height:100%;object-fit:contain;}
+.qr-url{font-size:11.5px;color:#1d4ed8;word-break:break-all;margin-top:8px;font-weight:600;line-height:1.5;}
+.qr-warn{font-size:11.5px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:8px 10px;margin-top:8px;line-height:1.5;text-align:left;}
+
+.side-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.sitem{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:12px;text-align:center;}
+.sitem b{display:block;font-size:28px;font-weight:800;color:#1d4ed8;line-height:1.1;}
+.sitem span{font-size:12px;color:#64748b;}
+
+.side-btns{display:grid;gap:8px;}
+.btn{border:none;border-radius:12px;padding:11px 14px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;transition:transform .12s,filter .2s;}
+.btn:active{transform:scale(.97);}
+.btn-p{background:linear-gradient(135deg,#1e40af,#3b82f6);color:#fff;}
+.btn-g{background:#fff;color:#334155;border:1px solid #e2e8f0;}
+.btn-d{background:#fff;color:#b91c1c;border:1px solid #fecaca;}
+
+.conn{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#64748b;padding:2px 4px;}
+.conn i{width:9px;height:9px;border-radius:50%;background:#cbd5e1;flex:none;}
+.conn.ok i{background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.18);}
+.conn.bad i{background:#ef4444;box-shadow:0 0 0 4px rgba(239,68,68,.18);}
+.clock{margin-top:auto;text-align:center;font-size:26px;font-weight:800;color:#475569;letter-spacing:.04em;font-variant-numeric:tabular-nums;}
+
+/* ---------- 右侧 ---------- */
+.main{display:grid;grid-template-rows:auto 1fr 216px;gap:14px;min-height:0;}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;}
+.kpi{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:12px 14px;}
+.kpi span{display:block;font-size:12.5px;color:#64748b;}
+.kpi b{display:block;font-size:27px;font-weight:800;color:#1d4ed8;line-height:1.25;font-variant-numeric:tabular-nums;}
+
+.panel{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:14px;display:flex;flex-direction:column;min-height:0;}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex:none;}
+.ph h2{margin:0;font-size:15.5px;font-weight:800;}
+.ph .mut{font-size:12.5px;color:#64748b;}
+
+.wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:10px;align-content:start;flex:1;min-height:0;overflow-y:auto;padding-right:4px;}
+.wall::-webkit-scrollbar,.feed::-webkit-scrollbar{width:6px;}
+.wall::-webkit-scrollbar-thumb,.feed::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:9px;}
+.stu{border:1px solid #e2e8f0;border-radius:13px;padding:10px 11px;background:#fff;display:flex;align-items:center;gap:9px;transition:border-color .2s;}
+.stu.new{animation:flash 1.8s ease-out;}
+@keyframes flash{0%{background:#dbeafe;border-color:#93c5fd;transform:translateY(-8px);opacity:.2;}100%{background:#fff;border-color:#e2e8f0;transform:none;opacity:1;}}
+.stu.all{border-color:#bbf7d0;background:#f7fef9;}
+.stu-av{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#1d4ed8,#0ea5e9);color:#fff;display:grid;place-items:center;font-size:15px;font-weight:800;flex:none;}
+.stu.all .stu-av{background:linear-gradient(135deg,#15803d,#22c55e);}
+.stu-info{min-width:0;flex:1;}
+.stu-n{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.stu-c{font-size:11.5px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.stu-dots{display:flex;gap:4px;flex:none;}
+.stu-dots i{width:8px;height:8px;border-radius:50%;background:#e2e8f0;}
+.stu-dots i.on{background:#22c55e;}
+.stu-rate{font-size:12.5px;font-weight:800;flex:none;}
+.r-hi{color:#15803d;}.r-md{color:#c2410c;}.r-lo{color:#b91c1c;}.r-no{color:#94a3b8;font-weight:600;}
+
+.two{display:grid;grid-template-columns:1fr 1.35fr;gap:14px;min-height:0;}
+.rz{margin-bottom:9px;}
+.rz-top{display:flex;justify-content:space-between;font-size:12.5px;color:#475569;margin-bottom:4px;font-weight:600;}
+.rz-bar{height:9px;border-radius:99px;background:#f1f5f9;overflow:hidden;}
+.rz-bar>i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#f97316,#ef4444);transition:width .5s;}
+
+.feed{overflow-y:auto;padding-right:4px;font-size:13px;}
+.ev{display:flex;gap:8px;align-items:baseline;padding:6px 4px;border-bottom:1px dashed #f1f5f9;}
+.ev-t{color:#94a3b8;font-size:11.5px;flex:none;font-variant-numeric:tabular-nums;}
+.ev-d{width:7px;height:7px;border-radius:50%;flex:none;background:#94a3b8;transform:translateY(-2px);}
+.ev-kind-join{background:#2563eb;}.ev-kind-module{background:#16a34a;}.ev-kind-read{background:#ea580c;}
+.ev-x{color:#334155;line-height:1.45;}
+
+.empty{color:#94a3b8;font-size:13px;padding:10px 2px;}
+
+/* ---------- 口令弹层 ---------- */
+.tk{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:20px;z-index:99;}
+.tk-card{background:#fff;border-radius:16px;padding:22px;max-width:400px;width:100%;box-shadow:0 24px 60px -20px rgba(15,23,42,.45);}
+.tk-card h3{margin:0 0 8px;font-size:17px;font-weight:800;}
+.tk-card p{margin:0;font-size:13px;color:#64748b;line-height:1.6;}
+.tk-card input{width:100%;padding:12px 14px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:17px;margin:12px 0;font-family:inherit;letter-spacing:.14em;text-transform:uppercase;font-weight:700;text-align:center;}
+.tk-card input:focus{outline:none;border-color:#93c5fd;}
+.tk-err{color:#b91c1c;font-size:12.5px;margin-top:8px;display:none;}
+
+@media(max-width:1100px){
+  .app{grid-template-columns:1fr;height:auto;}
+  .main{grid-template-rows:auto auto auto;}
+  .wall{max-height:320px;}
+  .kpis{grid-template-columns:repeat(2,1fr);}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <aside class="side">
+    <div class="brand">
+      <div class="brand-t">内径百分表实训课堂</div>
+      <div class="brand-s">Dial Bore Gauge · 扫码签到与实时看板</div>
+    </div>
+
+    <div class="qrcard">
+      <div class="qr-title">学生扫码签到</div>
+      <div class="qr-sub">微信 / 浏览器「扫一扫」</div>
+      <div class="qrbox" id="qrbox"><div class="empty" style="padding:30px 10px;color:#94a3b8;font-size:13px;">二维码加载中…</div></div>
+      <div class="qr-url" id="qrurl">正在生成学生端地址…</div>
+      <div class="qr-warn" id="qrWarn" style="display:none;"></div>
+    </div>
+
+    <div class="side-stats">
+      <div class="sitem"><b id="sCount">0</b><span>已签到</span></div>
+      <div class="sitem"><b id="sOnline">0</b><span>当前在线</span></div>
+    </div>
+
+    <div class="side-btns">
+      <button class="btn btn-p" id="btnExport">导出成绩 CSV</button>
+      <button class="btn btn-d" id="btnReset">清空本堂课数据</button>
+    </div>
+
+    <div class="conn" id="conn"><i></i><span>正在连接服务…</span></div>
+    <div class="clock" id="clock">--:--:--</div>
+  </aside>
+
+  <main class="main">
+    <div class="kpis">
+      <div class="kpi"><span>三模块全完成</span><b id="kFinish">0</b></div>
+      <div class="kpi"><span>结构认知完成率</span><b id="kStruct">0%</b></div>
+      <div class="kpi"><span>模拟调零完成率</span><b id="kZero">0%</b></div>
+      <div class="kpi"><span>读数总答题</span><b id="kAnswer">0</b></div>
+      <div class="kpi"><span>班级平均正确率</span><b id="kRate">0%</b></div>
+    </div>
+
+    <section class="panel">
+      <div class="ph"><h2>签到墙</h2><span class="mut" id="wallHint">等待学生扫码进入…</span></div>
+      <div class="wall" id="wall"></div>
+    </section>
+
+    <div class="two">
+      <section class="panel">
+        <div class="ph"><h2>错因分布 TOP</h2><span class="mut" id="rzHint">暂无错题</span></div>
+        <div id="reasons"></div>
+      </section>
+      <section class="panel">
+        <div class="ph"><h2>课堂动态</h2><span class="mut" id="feedHint">实时滚动</span></div>
+        <div class="feed" id="feed"></div>
+      </section>
+    </div>
+  </main>
+
+</div>
+
+<div class="tk" id="tkOverlay">
+  <div class="tk-card">
+    <h3>需要课堂口令</h3>
+    <p>启动服务的终端里会打印一串 6 位口令，填进来就能看板（只需填一次，之后记在本机浏览器里）。<br>也可以直接用终端打印的那个带 <code>?k=</code> 的教师端链接打开。</p>
+    <input id="tkInput" maxlength="16" placeholder="例如 K7M2QP" autocomplete="off" spellcheck="false">
+    <button class="btn btn-p" style="width:100%;" id="tkOk">进入看板</button>
+    <div class="tk-err" id="tkErr">口令不对，看清楚终端里那 6 位再试一次。</div>
+  </div>
+</div>
+
+<script>
+var REASON_LABEL = {
+  dir:'方向判反', nodial:'没读指针偏移', onlydev:'把偏差当尺寸',
+  nosmall:'漏读小指针整圈', nobig:'漏读大指针小数', scale:'数量级读错', generic:'其他读数偏差'
+};
+var TOKEN_KEY = 'bore_teacher_token';
+var prevSids = null;
+var qrDone = false;
+var token = readToken();
+
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+function pad(n){ return ('0'+n).slice(-2); }
+function hhmmss(ms){ var d = new Date(ms); return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()); }
+function rateCls(r,total){ if(!total) return 'r-no'; return r>=80?'r-hi':(r>=60?'r-md':'r-lo'); }
+
+/* ---------------- 课堂口令 ---------------- */
+/* 教师端接口（看板 / 导出 / 清空）都要口令，学生端不需要。
+   口令来自启动终端，用 ?k=xxx 打开会自动记住。 */
+function readToken(){
+  var q = new URLSearchParams(location.search).get('k');
+  if(q && q.trim()){
+    try{ localStorage.setItem(TOKEN_KEY, q.trim()); }catch(e){}
+    return q.trim();
+  }
+  try{ return localStorage.getItem(TOKEN_KEY) || ''; }catch(e){ return ''; }
+}
+function saveToken(v){
+  token = v;
+  try{ localStorage.setItem(TOKEN_KEY, v); }catch(e){}
+}
+function showTokenPrompt(){
+  var box = $('tkOverlay');
+  if(box.style.display === 'flex') return;
+  $('tkErr').style.display = 'none';
+  $('tkInput').value = token || '';
+  box.style.display = 'flex';
+  setTimeout(function(){ $('tkInput').focus(); }, 60);
+}
+$('tkOk').onclick = function(){
+  var v = $('tkInput').value.trim().toUpperCase();
+  if(!v) return;
+  saveToken(v);
+  $('tkOverlay').style.display = 'none';
+  refresh();
+};
+$('tkInput').addEventListener('keydown', function(e){ if(e.key === 'Enter') $('tkOk').click(); });
+
+function api(url, opts){
+  opts = opts || {};
+  var h = opts.headers || {};
+  h['X-Class-Token'] = token;
+  opts.headers = h;
+  return fetch(url, opts);
+}
+
+/* ---------------- 二维码 ---------------- */
+/* 二维码永远指向「老师当前打开的这个地址 + /student」：
+   用域名打开就是域名，用 IP 打开就是 IP，反代/HTTPS 全都自动对。
+   只有显式配置了 PUBLIC_BASE_URL 时才用那个地址覆盖。 */
+function getStudentURL(){
+  if(window.__BOARD_BASE__ && window.__BOARD_BASE__.indexOf('http') === 0){
+    return window.__BOARD_BASE__.replace(/\/+$/,'') + '/student';
+  }
+  return location.origin + '/student';
+}
+function drawQR(text){
+  var box = $('qrbox');
+  try{
+    var qr = qrcode(0, 'M');
+    qr.addData(text);
+    qr.make();
+    box.innerHTML = qr.createImgTag(6, 8);
+    var img = box.querySelector('img');
+    if(img){
+      img.style.width='100%'; img.style.height='100%';
+      img.style.objectFit='contain'; img.style.display='block';
+    }
+  }catch(e){
+    box.innerHTML = '<div style="padding:16px 10px;word-break:break-all;font-size:12px;color:#1d4ed8;line-height:1.5;">'+
+                    '二维码生成失败，请学生手动在手机浏览器输入：<br><b>'+esc(text)+'</b></div>';
+  }
+}
+
+/* ---------------- 渲染 ---------------- */
+function render(d){
+  $('sCount').textContent = d.count;
+  $('sOnline').textContent = d.online;
+  $('kFinish').textContent = d.finished;
+  $('kAnswer').textContent = d.total_answers;
+  $('kRate').textContent = d.avg_rate + '%';
+
+  var n = d.students.length;
+  var sc = 0, zc = 0;
+  d.students.forEach(function(s){ if(s.progress.struct) sc++; if(s.progress.zero) zc++; });
+  $('kStruct').textContent = (n ? Math.round(sc/n*100) : 0) + '%';
+  $('kZero').textContent = (n ? Math.round(zc/n*100) : 0) + '%';
+
+  /* 二维码 */
+  if(d.base_url && d.base_url.indexOf('http') === 0){ window.__BOARD_BASE__ = d.base_url; }
+  var stuURL = getStudentURL();
+  var curURL = $('qrurl').getAttribute('data-url') || '';
+  if(!qrDone || curURL !== stuURL){
+    $('qrurl').textContent = stuURL;
+    $('qrurl').setAttribute('data-url', stuURL);
+    drawQR(stuURL);
+    qrDone = true;
+  }
+  var warn = $('qrWarn');
+  if(/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(stuURL)){
+    warn.style.display = 'block';
+    warn.innerHTML = '⚠ 当前用的是本机地址，学生手机扫不开。<br>请换成域名或局域网 IP 打开这个页面（或给服务端设置 PUBLIC_BASE_URL）。';
+  }else{
+    warn.style.display = 'none';
+  }
+
+  /* 签到墙 */
+  var wall = $('wall');
+  $('wallHint').textContent = n ? ('共 ' + n + ' 人') : '等待学生扫码进入…';
+  if(!n){
+    wall.innerHTML = '<div class="empty">还没有学生签到，把二维码投到大屏上让学生扫码。</div>';
+  }else{
+    var html = '';
+    d.students.forEach(function(s){
+      var isNew = prevSids && !prevSids[s.sid];
+      var all = s.done === 3;
+      var sub = esc(s.cls) + ' · 读数 ' + s.total + ' 题';
+      var title = (s.no ? esc(s.no) + ' ' : '') + esc(s.name);
+      html += '<div class="stu'+(isNew?' new':'')+(all?' all':'')+'">'+
+                '<div class="stu-av">'+esc(String(s.name).slice(-1))+'</div>'+
+                '<div class="stu-info">'+
+                  '<div class="stu-n">'+title+'</div>'+
+                  '<div class="stu-c">'+sub+'</div>'+
+                '</div>'+
+                '<div class="stu-dots">'+
+                  '<i class="'+(s.progress.struct?'on':'')+'"></i>'+
+                  '<i class="'+(s.progress.zero?'on':'')+'"></i>'+
+                  '<i class="'+(s.progress.read?'on':'')+'"></i>'+
+                '</div>'+
+                '<div class="stu-rate '+rateCls(s.rate,s.total)+'">'+(s.total? s.rate+'%' : '--')+'</div>'+
+              '</div>';
+    });
+    wall.innerHTML = html;
+  }
+  prevSids = {};
+  d.students.forEach(function(s){ prevSids[s.sid] = 1; });
+
+  /* 错因：七类全显示，有数据的按次数排序 */
+  var keys = Object.keys(d.reasons).filter(function(k){ return d.reasons[k] > 0; });
+  var rbox = $('reasons');
+  if(!keys.length){
+    rbox.innerHTML = '<div class="empty">暂无错题记录。</div>';
+    $('rzHint').textContent = '暂无错题';
+  }else{
+    keys.sort(function(a,b){ return d.reasons[b]-d.reasons[a]; });
+    var max = d.reasons[keys[0]];
+    var rh = '';
+    keys.forEach(function(k){
+      var w = Math.round(d.reasons[k]/max*100);
+      rh += '<div class="rz">'+
+              '<div class="rz-top"><span>'+esc(REASON_LABEL[k]||k)+'</span><span>'+d.reasons[k]+' 次</span></div>'+
+              '<div class="rz-bar"><i style="width:'+w+'%"></i></div>'+
+            '</div>';
+    });
+    rbox.innerHTML = rh;
+    $('rzHint').textContent = '共 ' + keys.length + ' 类';
+  }
+
+  /* 动态流 */
+  var fbox = $('feed');
+  if(!d.events || !d.events.length){
+    fbox.innerHTML = '<div class="empty">课堂动态会实时显示在这里。</div>';
+  }else{
+    var fh = '';
+    d.events.forEach(function(e){
+      fh += '<div class="ev">'+
+              '<span class="ev-t">'+hhmmss(e.ts)+'</span>'+
+              '<span class="ev-d ev-kind-'+esc(e.kind)+'"></span>'+
+              '<span class="ev-x">'+esc(e.text)+'</span>'+
+            '</div>';
+    });
+    fbox.innerHTML = fh;
+  }
+}
+
+/* ---------------- 轮询 ---------------- */
+function setConn(ok){
+  var c = $('conn');
+  c.className = 'conn ' + (ok ? 'ok' : 'bad');
+  c.querySelector('span').textContent = ok ? '服务运行中 · 实时同步' : '连接中断，正在重试…';
+}
+
+function refresh(){
+  api('/api/board', {cache:'no-store'})
+    .then(function(r){
+      if(r.status === 401){ setConn(false); showTokenPrompt(); return null; }
+      return r.json();
+    })
+    .then(function(d){
+      if(!d) return;
+      render(d);
+      setConn(true);
+    })
+    .catch(function(){ setConn(false); });
+}
+
+$('btnExport').onclick = function(){
+  window.location.href = '/api/export.csv?k=' + encodeURIComponent(token);
+};
+$('btnReset').onclick = function(){
+  if(!confirm('确定清空本堂课的全部签到与成绩数据吗？此操作不可撤销。\n\n清空后学生端会提示重新签到，他们的本机进度还在。')) return;
+  api('/api/reset', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'})
+    .then(function(r){
+      if(r.status === 401){ showTokenPrompt(); return; }
+      if(!r.ok){ alert('清空失败：' + r.status); return; }
+      prevSids = null;
+      refresh();
+    })
+    .catch(function(){ alert('清空失败，请检查服务是否运行。'); });
+};
+
+setInterval(function(){
+  var d = new Date();
+  $('clock').textContent = pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
+}, 1000);
+
+refresh();
+setInterval(function(){
+  if($('tkOverlay').style.display !== 'flex') refresh();
+}, 3000);
+</script>
+</body>
+</html>

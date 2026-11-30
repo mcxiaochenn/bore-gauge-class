@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>内径百分表实训 · 学生端</title>
+<style>
+*{box-sizing:border-box;}
+body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','Noto Sans SC',sans-serif;background:#f6f8fc;color:#1e293b;line-height:1.65;-webkit-text-size-adjust:100%;}
+.wrap{max-width:1100px;margin:0 auto;padding:14px;}
+@media(min-width:768px){.wrap{padding:26px 24px;}}
+.card{background:#fff;border:1px solid #e2e8f0;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,.05);padding:16px;}
+@media(min-width:768px){.card{padding:22px;}}
+.hero{background:linear-gradient(135deg,#1d4ed8,#2563eb 55%,#0ea5e9);color:#fff;border-radius:18px;padding:20px;position:relative;overflow:hidden;}
+@media(min-width:768px){.hero{padding:26px;}}
+.hero h1{font-size:20px;font-weight:800;margin:6px 0 0;letter-spacing:-.3px;}
+@media(min-width:768px){.hero h1{font-size:30px;}}
+.hero p{margin:8px 0 0;font-size:14px;color:#e0f2fe;}
+.eyebrow{font-size:11.5px;letter-spacing:.2em;text-transform:uppercase;color:#bae6fd;font-weight:600;}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:none;border-radius:12px;padding:12px 16px;font-size:15px;font-weight:600;cursor:pointer;transition:transform .12s,box-shadow .2s,background .2s;font-family:inherit;}
+.btn:active{transform:scale(.97);}
+.btn-primary{background:linear-gradient(135deg,#1e40af,#3b82f6);color:#fff;box-shadow:0 6px 16px -6px rgba(29,78,216,.6);}
+.btn-ghost{background:#eef2f7;color:#334155;}
+.btn-block{width:100%;}
+.btn:disabled{opacity:.55;cursor:not-allowed;}
+.grid{display:grid;gap:16px;}
+@media(min-width:860px){.grid.two{grid-template-columns:1.05fr .95fr;align-items:start;}}
+.tag{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12.5px;background:#eff6ff;color:#1e40af;border:1px solid #dbeafe;margin:0 6px 6px 0;}
+.tag.hot{background:#fff7ed;color:#c2410c;border-color:#fed7aa;}
+.mut{color:#64748b;font-size:13.5px;}
+h2.sec{font-size:17px;font-weight:800;margin:0;}
+h3.sec{font-size:15px;font-weight:700;margin:0;}
+.row{display:flex;align-items:center;gap:10px;}
+.between{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.mt{margin-top:14px;}.mt-s{margin-top:8px;}.mb{margin-bottom:14px;}
+.mod{display:block;text-decoration:none;color:inherit;border:1px solid #e2e8f0;border-radius:16px;background:#fff;padding:18px;cursor:pointer;transition:transform .15s,box-shadow .2s,border-color .2s;position:relative;}
+.mod:hover{transform:translateY(-2px);box-shadow:0 12px 26px -16px rgba(29,78,216,.55);border-color:#bfdbfe;}
+.mod .num{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:17px;color:#fff;flex:none;}
+.mod h3{font-size:16.5px;font-weight:800;margin:12px 0 4px;}
+.mod p{margin:0;font-size:13.5px;color:#64748b;}
+.badge-done{position:absolute;top:14px;right:14px;font-size:12px;font-weight:700;color:#15803d;background:#dcfce7;border:1px solid #bbf7d0;border-radius:999px;padding:3px 9px;}
+.badge-todo{position:absolute;top:14px;right:14px;font-size:12px;font-weight:700;color:#475569;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:999px;padding:3px 9px;}
+.hand{transition:transform .8s cubic-bezier(.22,1,.36,1);transform-origin:180px 180px;}
+.fade-up{animation:fadeUp .5s cubic-bezier(.2,.8,.2,1) both;}
+@keyframes fadeUp{from{opacity:.9;transform:translateY(8px);}to{opacity:1;transform:none;}}
+.part{cursor:pointer;}
+.part.sel{filter:drop-shadow(0 0 6px rgba(249,115,22,.95));}
+.hit{cursor:pointer;-webkit-tap-highlight-color:transparent;}
+input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
+input[type=number]{-moz-appearance:textfield;}
+input[type=range]{width:100%;accent-color:#1d4ed8;}
+.bar{height:10px;border-radius:99px;background:#eef2f7;overflow:hidden;}
+.bar>i{display:block;height:100%;border-radius:99px;transition:width .4s;}
+.opt{display:block;width:100%;text-align:left;background:#fff;border:1.5px solid #e2e8f0;border-radius:12px;padding:13px 15px;font-size:15px;font-weight:600;color:#1e293b;cursor:pointer;margin-bottom:10px;font-family:inherit;transition:border-color .15s,background .15s;}
+.opt:hover{border-color:#93c5fd;background:#f8fbff;}
+.opt.ok{border-color:#22c55e;background:#f0fdf4;}
+.opt.bad{border-color:#ef4444;background:#fef2f2;}
+.steps{display:flex;flex-wrap:wrap;gap:6px;}
+.stepdot{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:#eef2f7;color:#64748b;flex:none;}
+.stepdot.now{background:#1d4ed8;color:#fff;}
+.stepdot.ok{background:#16a34a;color:#fff;}
+.fb{border-radius:12px;padding:14px 15px;font-size:14.5px;line-height:1.6;}
+.fb.ok{background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;}
+.fb.bad{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;}
+.fb.warn{background:#fffbeb;border:1px solid #fde68a;color:#92400e;}
+.netbar{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#64748b;margin-top:10px;}
+.netbar i{width:8px;height:8px;border-radius:50%;background:#f59e0b;flex:none;}
+.netbar.ok i{background:#22c55e;}
+.netbar.off i{background:#cbd5e1;}
+.kbd{display:inline-block;padding:1px 7px;border-radius:6px;border:1px solid #cbd5e1;background:#f8fafc;font-size:12px;font-family:'SF Mono',Menlo,Consolas,monospace;color:#475569;}
+table.tb{width:100%;border-collapse:collapse;font-size:13.5px;}
+table.tb th,table.tb td{text-align:left;padding:8px 6px;border-bottom:1px solid #f1f5f9;}
+table.tb th{color:#64748b;font-weight:600;}
+.linkbtn{background:none;border:none;color:#1d4ed8;font-weight:600;cursor:pointer;font-size:14px;padding:6px 2px;font-family:inherit;}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+/* ==================== 全局状态 ==================== */
+var app = document.getElementById('app');
+var DEFAULT_PROGRESS = { struct:false, zero:false, read:false };
+var progress = loadProgress();
+var STUDENT = loadStudent() || { name:'', cls:'', no:'', guest:false };
+var readStats = { total:0, right:0, streak:0, best:0 };
+var readReasons = { dir:0, nodial:0, onlydev:0, nosmall:0, nobig:0, scale:0, generic:0 };
+var loginNotice = '';
+
+function loadProgress(){
+  try{ var p = JSON.parse(localStorage.getItem('bore_progress')||'null'); return p || Object.assign({},DEFAULT_PROGRESS); }
+  catch(e){ return Object.assign({},DEFAULT_PROGRESS); }
+}
+function saveProgress(){ try{ localStorage.setItem('bore_progress', JSON.stringify(progress)); }catch(e){} }
+function loadStudent(){ try{ return JSON.parse(localStorage.getItem('bore_student')||'null'); }catch(e){ return null; } }
+function saveStudent(s){ try{ localStorage.setItem('bore_student', JSON.stringify(s)); }catch(e){} }
+/* 换人：清掉本机身份、进度和成绩，回到签到页。服务器上已上传的数据不受影响。 */
+function logout(){
+  if(!confirm('退出当前学生身份？\n\n本机保存的进度、成绩和签到记录会清除；老师那边已收到的不受影响。')) return;
+  try{
+    localStorage.removeItem('bore_progress');
+    localStorage.removeItem('bore_student');
+    localStorage.removeItem('bore_sid');
+  }catch(e){}
+  progress = { struct:false, zero:false, read:false };
+  readStats = { total:0, right:0, streak:0, best:0 };
+  readReasons = { dir:0, nodial:0, onlydev:0, nosmall:0, nobig:0, scale:0, generic:0 };
+  STUDENT = { name:'', cls:'', no:'', guest:false };
+  NET.sid = null;
+  loginNotice = '';
+  render('login');
+}
+function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+
+/* ==================== 课堂连接（扫码签到 + 成绩上报） ==================== */
+var NET = {
+  on: (location.protocol === 'http:' || location.protocol === 'https:'),
+  sid: null,
+  ok: false
+};
+try{ NET.sid = localStorage.getItem('bore_sid') || null; }catch(e){}
+
+function apiPost(path, data, cb){
+  if(!NET.on){ if(cb) cb({ ok:false, off:true }); return; }
+  fetch(path, {
+    method:'POST',
+    headers:{ 'Content-Type':'application/json' },
+    body: JSON.stringify(data || {})
+  }).then(function(r){
+    return r.json().catch(function(){ return {}; }).then(function(j){
+      return { status:r.status, body:j };
+    });
+  }).then(function(res){
+    NET.ok = true;
+    if(res.status === 404 && res.body.error === 'unknown_sid'){ handleKicked(); return; }
+    if(cb) cb(res.body);
+    refreshNetHint();
+  }).catch(function(){
+    NET.ok = false;
+    if(cb) cb({ ok:false, err:true });
+    refreshNetHint();
+  });
+}
+
+/* 老师清空了本堂课数据，本机 sid 已经失效。
+   只清 sid：进度和成绩留在本机，重新签到后一次性补传给老师。 */
+function handleKicked(){
+  NET.sid = null;
+  try{ localStorage.removeItem('bore_sid'); }catch(e){}
+  loginNotice = '老师重置了本堂课数据，请重新签到。你本机的进度和成绩还在，签到后会自动补传。';
+  if(document.getElementById('inpName')){ refreshNetHint(); return; }
+  render('login');
+}
+
+/* 把本地进度与成绩同步给教师端看板 */
+function syncReport(){
+  if(!STUDENT.name || STUDENT.guest || !NET.sid) return;
+  apiPost('/api/report', {
+    sid: NET.sid,
+    progress: { struct: progress.struct, zero: progress.zero, read: progress.read },
+    read: { total: readStats.total, right: readStats.right, best: readStats.best },
+    reasons: readReasons
+  });
+}
+
+function netHintText(){
+  if(!NET.on) return '<span style="color:#b45309;">离线模式 · 本机练习，成绩不上传</span>';
+  if(!NET.sid) return '<span style="color:#b45309;">尚未签到</span>';
+  return NET.ok
+    ? '<span style="color:#15803d;">已连接课堂 · 成绩实时同步给老师</span>'
+    : '<span style="color:#b45309;">课堂连接中断，正在重试…</span>';
+}
+function refreshNetHint(){
+  var el = document.getElementById('netHint');
+  if(el){
+    el.className = 'netbar' + (NET.on ? (NET.ok ? ' ok' : '') : ' off');
+    el.innerHTML = '<i></i>' + netHintText();
+  }
+}
+function probeServer(){
+  if(!NET.on) { refreshNetHint(); return; }
+  fetch('/api/ping', { cache:'no-store' })
+    .then(function(r){ return r.json(); })
+    .then(function(){ NET.ok = true; refreshNetHint(); })
+    .catch(function(){ NET.ok = false; refreshNetHint(); });
+}
+
+/* ==================== 表盘 SVG ==================== */
+function pt(r,deg){ var rad=deg*Math.PI/180; return [180+r*Math.cos(rad), 180+r*Math.sin(rad)]; }
+
+/* 圆弧路径：半径 r，从 d1 到 d2（度，-90 为正上方） */
+function arcPath(r,d1,d2){
+  var p1=pt(r,d1), p2=pt(r,d2), large=(Math.abs(d2-d1)>180)?1:0, sweep=(d2>d1)?1:0;
+  return 'M '+p1[0].toFixed(1)+' '+p1[1].toFixed(1)+' A '+r+' '+r+' 0 '+large+' '+sweep+' '+p2[0].toFixed(1)+' '+p2[1].toFixed(1);
+}
+/* 环形扇区路径：高亮「从零位到指针」这一段刻度环 */
+function ringSector(r0,r1,d1,d2){
+  var a1=pt(r1,d1), a2=pt(r1,d2), b2=pt(r0,d2), b1=pt(r0,d1);
+  var large=(Math.abs(d2-d1)>180)?1:0, sweep=(d2>d1)?1:0;
+  return 'M '+a1[0].toFixed(1)+' '+a1[1].toFixed(1)+
+         ' A '+r1+' '+r1+' 0 '+large+' '+sweep+' '+a2[0].toFixed(1)+' '+a2[1].toFixed(1)+
+         ' L '+b2[0].toFixed(1)+' '+b2[1].toFixed(1)+
+         ' A '+r0+' '+r0+' 0 '+large+' '+(sweep?0:1)+' '+b1[0].toFixed(1)+' '+b1[1].toFixed(1)+' Z';
+}
+/* 在弧线末端画一个指向偏离方向的小箭头 */
+function arcArrow(r,deg,color,clockwise){
+  var rad=deg*Math.PI/180;
+  var cx=180+r*Math.cos(rad), cy=180+r*Math.sin(rad);
+  var sgn=clockwise?1:-1;
+  var tx=-Math.sin(rad)*sgn, ty=Math.cos(rad)*sgn;
+  var nx=-ty, ny=tx;
+  var L=10, W=5.5;
+  var tip=[cx+tx*L, cy+ty*L], b1=[cx+nx*W, cy+ny*W], b2=[cx-nx*W, cy-ny*W];
+  return '<polygon points="'+tip[0].toFixed(1)+','+tip[1].toFixed(1)+' '+b1[0].toFixed(1)+','+b1[1].toFixed(1)+' '+b2[0].toFixed(1)+','+b2[1].toFixed(1)+'" fill="'+color+'"/>';
+}
+
+/* g: 大指针格数; s: 小指针整毫米; dir: 1 顺时针 -1 逆时针 */
+function dialSVG(opts){
+  opts = opts || {};
+  var g = opts.g || 0, s = opts.s || 0, dir = (opts.dir === -1) ? -1 : 1;
+  var ZERO = -90;
+  var bigDeg = g * 3.6 * dir;
+  var smallDeg = s * 120;
+  var endDeg = ZERO + bigDeg;
+  var moved = (g !== 0);
+  var cw = (dir > 0);
+  var accent = cw ? '#dc2626' : '#2563eb';
+  var soft   = cw ? 'rgba(220,38,38,.16)' : 'rgba(37,99,235,.16)';
+  var o = '';
+  o += '<svg viewBox="0 0 360 360" style="width:100%;max-width:330px;display:block;margin:0 auto;overflow:visible;">';
+  o += '<circle cx="180" cy="180" r="153" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>';
+  o += '<circle cx="180" cy="180" r="149" fill="none" stroke="#94a3b8" stroke-width="1"/>';
+
+  /* ① 偏离区间高亮 */
+  if(moved){
+    o += '<path d="'+ringSector(112,152,ZERO,endDeg)+'" fill="'+soft+'"/>';
+    o += '<path d="'+arcPath(152,ZERO,endDeg)+'" fill="none" stroke="'+accent+'" stroke-width="3" stroke-linecap="round"/>';
+    o += arcArrow(152,endDeg,accent,cw);
+    o += arcArrow(152,ZERO,accent,!cw);
+  }
+
+  /* ② 刻度与数字（0 刻度用绿色强调） */
+  var k, major, r1, p1, p2, deg;
+  for(k=0;k<100;k++){
+    deg = -90 + k*3.6; major = (k%10===0); r1 = major?124:137;
+    p1 = pt(r1,deg); p2 = pt(149,deg);
+    var st = (k===0) ? '#16a34a' : (major?'#1e293b':'#94a3b8');
+    var sw = (k===0) ? 3.2 : (major?2.6:1);
+    o += '<line x1="'+p1[0].toFixed(1)+'" y1="'+p1[1].toFixed(1)+'" x2="'+p2[0].toFixed(1)+'" y2="'+p2[1].toFixed(1)+'" stroke="'+st+'" stroke-width="'+sw+'"/>';
+  }
+  for(k=0;k<100;k+=10){
+    var d2 = -90 + k*3.6, pos = pt(106,d2);
+    var fcol = (k===0) ? '#16a34a' : '#334155';
+    o += '<text x="'+pos[0].toFixed(1)+'" y="'+pos[1].toFixed(1)+'" text-anchor="middle" dominant-baseline="central" font-size="'+(k===0?17:15)+'" font-weight="800" fill="'+fcol+'">'+k+'</text>';
+  }
+  o += '<circle cx="180" cy="180" r="56" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>';
+
+  /* ③ 零位基准线 */
+  var z1 = pt(124,ZERO), z2 = pt(64,ZERO);
+  o += '<line x1="'+z2[0].toFixed(1)+'" y1="'+z2[1].toFixed(1)+'" x2="'+z1[0].toFixed(1)+'" y2="'+z1[1].toFixed(1)+'" stroke="#16a34a" stroke-width="1.6" stroke-dasharray="5 4" opacity=".85"/>';
+
+  /* ④ 中心小表盘 */
+  [{v:0,deg:-90},{v:1,deg:30},{v:-1,deg:150}].forEach(function(t){
+    var s1 = pt(44,t.deg), s2 = pt(54,t.deg);
+    o += '<line x1="'+s1[0].toFixed(1)+'" y1="'+s1[1].toFixed(1)+'" x2="'+s2[0].toFixed(1)+'" y2="'+s2[1].toFixed(1)+'" stroke="#475569" stroke-width="2"/>';
+    var lp = pt(32,t.deg);
+    o += '<text x="'+lp[0].toFixed(1)+'" y="'+lp[1].toFixed(1)+'" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" fill="#475569">'+(t.v>0?'+1':(t.v<0?'-1':'0'))+'</text>';
+  });
+
+  /* ⑤ 指针 */
+  o += '<g class="hand" data-deg="'+bigDeg.toFixed(2)+'" style="transform:rotate(0deg)">'+
+         '<polygon points="180,60 175,180 185,180" fill="#dc2626" stroke="#7f1d1d" stroke-width="0.6"/>'+
+         '<polygon points="180,200 176,180 184,180" fill="#dc2626"/>'+
+         '<circle cx="180" cy="65" r="3.4" fill="#dc2626" stroke="#7f1d1d" stroke-width="0.6"/>'+
+       '</g>';
+  o += '<g class="hand" data-deg="'+smallDeg.toFixed(2)+'" style="transform:rotate(0deg)">'+
+         '<polygon points="180,136 176.5,180 183.5,180" fill="#1d4ed8"/>'+
+       '</g>';
+  o += '<circle cx="180" cy="180" r="6.5" fill="#0f172a"/><circle cx="180" cy="180" r="2.4" fill="#f8fafc"/>';
+  o += '</svg>';
+  return o;
+}
+function setHands(box, g, s, dir){
+  if(!box) return;
+  var hands = box.querySelectorAll('.hand');
+  if(hands[0]){ hands[0].style.transition='transform .1s linear'; hands[0].style.transform = 'rotate(' + (g*3.6*dir).toFixed(2) + 'deg)'; }
+  if(hands[1]){ hands[1].style.transition='transform .1s linear'; hands[1].style.transform = 'rotate(' + (s*120).toFixed(2) + 'deg)'; }
+}
+function playDial(box, g, s, dir){
+  if(!box) return;
+  void box.offsetWidth;
+  var hands = box.querySelectorAll('.hand');
+  var t = 'transform .8s cubic-bezier(.22,1,.36,1)';
+  if(hands[0]){ hands[0].style.transition = t; hands[0].style.transform = 'rotate(' + (g*3.6*dir).toFixed(2) + 'deg)'; }
+  if(hands[1]){ hands[1].style.transition = t; hands[1].style.transform = 'rotate(' + (s*120).toFixed(2) + 'deg)'; }
+}
+
+/* ==================== 路由 ==================== */
+function render(view){
+  window.scrollTo(0,0);
+  if(view==='login') viewLogin();
+  else if(view==='dash') viewDash();
+  else if(view==='struct') viewStruct();
+  else if(view==='zero') viewZero();
+  else if(view==='read') viewRead();
+  else if(view==='report') viewReport();
+}
+
+/* ==================== 登录 / 扫码签到页 ==================== */
+function viewLogin(){
+  app.innerHTML = ''+
+  '<div class="wrap" style="max-width:460px;padding-top:36px;">'+
+    '<div class="hero fade-up">'+
+      '<p class="eyebrow">Dial Bore Gauge · Student</p>'+
+      '<h1>内径百分表实训 · 学生端</h1>'+
+      '<p>填写信息即可签到进入课堂，完成「结构认知 → 模拟调零 → 读数练习」，成绩自动同步给老师。</p>'+
+    '</div>'+
+    '<div class="card fade-up mt">'+
+      '<h2 class="sec" style="text-align:center;">进入实训课堂</h2>'+
+      '<p class="mut mt-s" style="text-align:center;">填写信息，方便老师统计你的完成情况</p>'+
+      (loginNotice ? '<div class="fb warn mt-s" style="font-size:13.5px;">'+esc(loginNotice)+'</div>' : '')+
+      '<div class="mt">'+
+        '<label class="mut" style="font-weight:600;color:#334155;">班级</label>'+
+        '<input id="inpCls" type="text" placeholder="如：数控2301班" value="'+esc(STUDENT.cls||'')+'" style="width:100%;padding:12px 14px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:15px;margin-top:6px;font-family:inherit;">'+
+      '</div>'+
+      '<div class="mt">'+
+        '<label class="mut" style="font-weight:600;color:#334155;">学号 / 座号<span style="font-weight:400;color:#94a3b8;">（选填，班里重名时填一下）</span></label>'+
+        '<input id="inpNo" type="text" inputmode="numeric" placeholder="如：12" value="'+esc(STUDENT.no||'')+'" style="width:100%;padding:12px 14px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:15px;margin-top:6px;font-family:inherit;">'+
+      '</div>'+
+      '<div class="mt">'+
+        '<label class="mut" style="font-weight:600;color:#334155;">姓名</label>'+
+        '<input id="inpName" type="text" placeholder="请输入姓名" value="'+esc(STUDENT.name||'')+'" style="width:100%;padding:12px 14px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:15px;margin-top:6px;font-family:inherit;">'+
+      '</div>'+
+      '<button class="btn btn-primary btn-block mt" id="btnStart">签到并开始实训</button>'+
+      '<button class="btn btn-ghost btn-block mt-s" id="btnGuest">游客体验（不记名，不上传成绩）</button>'+
+      '<div class="netbar" id="netHint"><i></i>检测中…</div>'+
+    '</div>'+
+  '</div>';
+
+  refreshNetHint();
+  probeServer();
+
+  document.getElementById('btnStart').onclick = function(){
+    var n = document.getElementById('inpName').value.trim();
+    var c = document.getElementById('inpCls').value.trim();
+    var no = document.getElementById('inpNo').value.trim();
+    if(!n || !c){ alert('请填写班级和姓名'); return; }
+    loginNotice = '';
+    STUDENT = { name:n, cls:c, no:no, guest:false };
+    saveStudent(STUDENT);
+
+    var btn = document.getElementById('btnStart');
+    if(!NET.on){ render('dash'); return; }
+    btn.disabled = true; btn.textContent = '正在签到…';
+    apiPost('/api/login', { name:n, cls:c, no:no }, function(res){
+      if(res && res.ok && res.sid){
+        NET.sid = res.sid;
+        try{ localStorage.setItem('bore_sid', res.sid); }catch(e){}
+      }
+      btn.disabled = false; btn.textContent = '签到并开始实训';
+      syncReport();
+      render('dash');
+    });
+  };
+  document.getElementById('btnGuest').onclick = function(){
+    STUDENT = { name:'游客', cls:'体验', no:'', guest:true };
+    render('dash');
+  };
+}
+
+/* ==================== 主界面 ==================== */
+function signTag(){
+  if(STUDENT.guest) return '<span class="tag">游客体验</span>';
+  if(!NET.on) return '<span class="tag">离线练习</span>';
+  if(!NET.sid) return '<span class="tag">未签到</span>';
+  return '<span class="tag" style="background:#dcfce7;color:#166534;border-color:#bbf7d0;">已签到</span>';
+}
+
+function viewDash(){
+  var doneCount = (progress.struct?1:0)+(progress.zero?1:0)+(progress.read?1:0);
+  var pct = Math.round(doneCount/3*100);
+  app.innerHTML = ''+
+  '<div class="wrap">'+
+    '<div class="between fade-up">'+
+      '<div>'+
+        '<p class="mut" style="font-weight:600;">'+esc(STUDENT.cls)+' · '+esc(STUDENT.name)+'</p>'+
+        '<h1 style="font-size:22px;font-weight:800;margin:2px 0 0;">实训导航</h1>'+
+      '</div>'+
+      '<div style="text-align:right;">'+signTag()+'<br><span class="tag">完成度 '+pct+'%</span>'+
+        '<div><button class="linkbtn" id="btnLogout" style="font-size:12.5px;">换人 / 退出</button></div></div>'+
+    '</div>'+
+    '<div class="bar mt-s" style="margin-bottom:8px;"><i style="width:'+pct+'%;background:linear-gradient(90deg,#1d4ed8,#0ea5e9);"></i></div>'+
+    '<div class="netbar" id="netHint"><i></i></div>'+
+
+    '<div class="grid mt" style="grid-template-columns:1fr;">'+
+      modCard('struct','①','#1d4ed8','结构认知','点击结构图的各个部件，认识名称、作用与选配要点。','已认知')+
+      modCard('zero','②','#0d9488','模拟调零','按「选测头 → 预压 → 锁紧 → 环规对零 → 摆动找拐点」逐步操作。','已掌握')+
+      modCard('read','③','#ea580c','动态表盘读数','指针位置随机出题，读孔径实际尺寸，即时判错并定位错因。','已练习')+
+    '</div>'+
+
+    '<div class="mt"><button class="btn btn-ghost btn-block" id="toReport">查看我的学习报告</button></div>'+
+    '<div class="mut mt" style="text-align:center;">内径百分表 · 分度值 0.01 mm · 大表盘 100 格</div>'+
+  '</div>';
+
+  refreshNetHint();
+  ['struct','zero','read'].forEach(function(id){
+    document.getElementById('mod-'+id).onclick = function(){ render(id); };
+  });
+  document.getElementById('toReport').onclick = function(){ render('report'); };
+  document.getElementById('btnLogout').onclick = logout;
+}
+function modCard(id,num,color,title,desc,doneTag){
+  var done = progress[id];
+  var badge = done ? '<span class="badge-done">'+doneTag+' ✓</span>' : '<span class="badge-todo">未完成</span>';
+  return '<div class="mod fade-up" id="mod-'+id+'">'+badge+
+    '<div class="num" style="background:'+color+';">'+num+'</div>'+
+    '<h3>'+title+'</h3><p>'+desc+'</p>'+
+  '</div>';
+}
+
+/* ==================== ① 结构认知 ==================== */
+var STRUCT_PARTS = {
+  head:  { name:'百分表（表头）', role:'读数指示装置', desc:'分度值 0.01 mm 的机械指示表：大表盘 100 格，每格 0.01 mm；小表盘记录整毫米（大指针转过几圈）。它把测杆的微小位移放大并显示出来，是读数的核心。' },
+  stem:  { name:'表杆（测杆座）', role:'连接与传递位移', desc:'连接百分表与测量头的杆件，把活动测头感受到的位移沿轴向传递给表头指针。' },
+  grip:  { name:'隔热手柄', role:'手持部位', desc:'带隔热套的握持部位，防止手掌温度传给量具引起热变形，从而避免测量误差；测量时应握这里，不要握测头或表杆。' },
+  screw: { name:'紧固螺钉（锁紧螺母）', role:'固定与锁紧', desc:'用于固定表头、锁定可换测头的位置；调零前松开便于调整，调整好后必须旋紧，防止测量中松动导致读数漂移。' },
+  fixed: { name:'可换测头（接长杆）', role:'按公称尺寸选配', desc:'按被测孔径的基本尺寸选配：装好后两测头间距应比公称尺寸大 0.5～1 mm，保证装入孔径后百分表有一定预压量。' },
+  move:  { name:'活动测头', role:'感受孔径变化', desc:'可伸缩的一端，测量时随着孔径大小变化把位移推给测杆；摆动找拐点时，读数最小值即出现在两测头间距等于孔径的位置。' },
+  bridge:{ name:'定心桥', role:'自动定心', desc:'测量时抵住孔壁，使两测头自动对准孔的直径方向，保证测得的是直径而不是任意弦长，是内径百分表特有的定心部件。' }
+};
+
+function viewStruct(){
+  var svg = ''+
+  '<svg viewBox="0 0 340 470" style="width:100%;max-width:360px;display:block;margin:0 auto;">'+
+    '<g class="part" data-part="head">'+
+      '<circle cx="170" cy="120" r="80" fill="#ffffff" stroke="#94a3b8" stroke-width="3"/>'+
+      '<circle cx="170" cy="120" r="68" fill="none" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3 4"/>'+
+      '<line x1="170" y1="120" x2="170" y2="70" stroke="#dc2626" stroke-width="3.5" stroke-linecap="round"/>'+
+      '<circle cx="170" cy="120" r="6" fill="#334155"/>'+
+      '<text x="170" y="152" text-anchor="middle" font-size="14" font-weight="700" fill="#475569">百分表</text>'+
+      '<text x="170" y="168" text-anchor="middle" font-size="11" fill="#94a3b8">0.01 mm</text>'+
+    '</g>'+
+    '<g class="part" data-part="stem">'+
+      '<rect x="162" y="198" width="16" height="152" rx="2" fill="#94a3b8"/>'+
+      '<rect x="163" y="196" width="14" height="14" fill="#cbd5e1"/>'+
+    '</g>'+
+    '<g class="part" data-part="grip">'+
+      '<rect x="150" y="252" width="40" height="54" rx="13" fill="#475569"/>'+
+      '<line x1="155" y1="263" x2="185" y2="263" stroke="#334155" stroke-width="2.5"/>'+
+      '<line x1="155" y1="278" x2="185" y2="278" stroke="#334155" stroke-width="2.5"/>'+
+      '<line x1="155" y1="293" x2="185" y2="293" stroke="#334155" stroke-width="2.5"/>'+
+    '</g>'+
+    '<g class="part" data-part="screw">'+
+      '<circle cx="202" cy="210" r="9" fill="#94a3b8" stroke="#475569" stroke-width="1.5"/>'+
+      '<line x1="197" y1="210" x2="207" y2="210" stroke="#1e293b" stroke-width="2"/>'+
+      '<line x1="202" y1="205" x2="202" y2="215" stroke="#1e293b" stroke-width="2"/>'+
+    '</g>'+
+    '<rect x="78" y="318" width="184" height="16" rx="8" fill="#94a3b8" pointer-events="none"/>'+
+    '<g class="part" data-part="bridge">'+
+      '<path d="M118 336 Q170 380 222 336" fill="none" stroke="#7c3aed" stroke-width="11" stroke-linecap="round"/>'+
+      '<circle cx="118" cy="336" r="7" fill="#7c3aed"/>'+
+      '<circle cx="222" cy="336" r="7" fill="#7c3aed"/>'+
+    '</g>'+
+    '<g class="part" data-part="fixed">'+
+      '<rect x="48" y="321" width="34" height="10" rx="4" fill="#64748b"/>'+
+      '<circle cx="48" cy="326" r="9" fill="#475569"/>'+
+    '</g>'+
+    '<g class="part" data-part="move">'+
+      '<rect x="258" y="321" width="32" height="10" rx="4" fill="#64748b"/>'+
+      '<circle cx="290" cy="326" r="9" fill="#475569"/>'+
+    '</g>'+
+    /* 命中区：透明覆盖层，七块互不重叠，手机上也能点得中 */
+    '<g id="hitLayer">'+
+      '<circle class="hit" data-part="head" cx="170" cy="120" r="80" fill="transparent" pointer-events="all"/>'+
+      '<rect class="hit" data-part="stem" x="150" y="200" width="36" height="52" rx="6" fill="transparent" pointer-events="all"/>'+
+      '<rect class="hit" data-part="grip" x="146" y="252" width="48" height="56" rx="10" fill="transparent" pointer-events="all"/>'+
+      '<circle class="hit" data-part="screw" cx="202" cy="210" r="14" fill="transparent" pointer-events="all"/>'+
+      '<rect class="hit" data-part="fixed" x="38" y="306" width="52" height="34" rx="8" fill="transparent" pointer-events="all"/>'+
+      '<rect class="hit" data-part="move" x="252" y="306" width="52" height="34" rx="8" fill="transparent" pointer-events="all"/>'+
+      '<path class="hit" data-part="bridge" d="M118 336 Q170 380 222 336" fill="none" stroke="transparent" stroke-width="30" pointer-events="all"/>'+
+    '</g>'+
+  '</svg>';
+
+  app.innerHTML = ''+
+  '<div class="wrap">'+
+    backBar('结构认知','返回导航',function(){ render('dash'); })+
+    '<div class="grid two">'+
+      '<div class="card fade-up">'+
+        '<h2 class="sec">结构图 · 点一点部件</h2>'+
+        '<p class="mut mt-s">点击图中任意部件（含图外的紫色定心桥），右侧会显示它的名称、作用和要点。</p>'+
+        '<div class="mt" id="structSvg">'+svg+'</div>'+
+        '<p class="mut mt" style="text-align:center;">已认知 <b id="structCnt" style="color:#1d4ed8;">0</b> / 7 个部件</p>'+
+      '</div>'+
+      '<div class="fade-up">'+
+        '<div class="card" id="partInfo">'+
+          '<h3 class="sec">部件说明</h3>'+
+          '<p class="mut mt-s">点击左侧结构图上的部件开始学习。</p>'+
+        '</div>'+
+        '<div class="card mt" id="structDone" style="display:none;">'+
+          '<div class="fb ok">已认知全部 7 个部件，结构认知完成！</div>'+
+          '<button class="btn btn-primary btn-block mt" id="structNext">进入模拟调零</button>'+
+        '</div>'+
+        '<div class="card mt">'+
+          '<h3 class="sec">两个易错点</h3>'+
+          '<p class="mut mt-s">· 可换测头要按公称尺寸选，两测头间距比公称尺寸大 <b>0.5～1 mm</b>，否则装不进孔或没有预压。</p>'+
+          '<p class="mut mt-s">· 测量时握<b>隔热手柄</b>，不要握测头或表杆，避免手温引起误差。</p>'+
+        '</div>'+
+      '</div>'+
+    '</div>'+
+  '</div>';
+
+  var seen = {};
+  var parts = app.querySelectorAll('.part');
+  var hits = app.querySelectorAll('.hit');
+  hits.forEach(function(el){
+    el.addEventListener('click', function(){
+      var key = el.getAttribute('data-part');
+      var d = STRUCT_PARTS[key];
+      if(!d) return;
+      parts.forEach(function(p){ p.classList.remove('sel'); });
+      var g = app.querySelector('.part[data-part="' + key + '"]');
+      if(g) g.classList.add('sel');
+      document.getElementById('partInfo').innerHTML =
+        '<h3 class="sec">'+d.name+'</h3>'+
+        '<p class="mt-s"><span class="tag">'+d.role+'</span></p>'+
+        '<p class="mut mt-s" style="font-size:14.5px;color:#334155;">'+d.desc+'</p>';
+      if(!seen[key]){ seen[key] = true; updateStructCount(); }
+    });
+  });
+  function updateStructCount(){
+    var n = Object.keys(seen).length;
+    document.getElementById('structCnt').textContent = n;
+    if(n >= 7){
+      document.getElementById('structDone').style.display = 'block';
+      progress.struct = true; saveProgress();
+      syncReport();
+      document.getElementById('structNext').onclick = function(){ viewZero(); };
+    }
+  }
+}
+
+/* ==================== ② 模拟调零 ==================== */
+var ZERO_STEPS = ['选配可换测头','装表并预压','锁紧紧固螺钉','选标准环规','摆动找拐点','转动表盘对零','复检确认'];
+var zs = null;
+
+function viewZero(){
+  zs = { step:0, prepress:0.30, swing:0.7, disp:{g:30,s:0,dir:1}, done:false };
+  renderZero();
+}
+function renderZero(){
+  var step = zs.step;
+  app.innerHTML = ''+
+  '<div class="wrap">'+
+    backBar('模拟调零','返回导航',function(){ render('dash'); })+
+    '<div class="card fade-up mb">'+
+      '<h2 class="sec">调零操作台</h2>'+
+      '<p class="mut mt-s">被测孔径公称尺寸 φ45 mm。按步骤完成内径百分表的调零，每一步操作正确才能进入下一步。</p>'+
+      '<div class="steps mt">'+ZSstepsHTML(step)+'</div>'+
+    '</div>'+
+    '<div class="grid two">'+
+      '<div class="card fade-up">'+
+        '<div class="between mb"><h3 class="sec">表盘状态</h3><span class="mut" id="zeroDispTxt">预压 0.30 mm</span></div>'+
+        '<div id="zeroDial">'+dialSVG(zs.disp)+'</div>'+
+        '<p class="mut mt" style="text-align:center;">大指针 0.01 mm/格 · 小指针 1 mm/格</p>'+
+      '</div>'+
+      '<div class="card fade-up" id="zeroPanel"></div>'+
+    '</div>'+
+  '</div>';
+  playDial(document.getElementById('zeroDial'), zs.disp.g, zs.disp.s, zs.disp.dir);
+  renderZeroPanel();
+}
+function ZSstepsHTML(cur){
+  var h = '';
+  for(var i=0;i<ZERO_STEPS.length;i++){
+    var cls = i<cur ? 'ok' : (i===cur ? 'now' : '');
+    h += '<span class="stepdot '+cls+'">'+(i+1)+'</span>';
+    if(i<ZERO_STEPS.length-1) h += '<span style="color:#cbd5e1;">—</span>';
+  }
+  return h;
+}
+function zeroDispUpdate(g,s,dir,label){
+  zs.disp = { g:g, s:s, dir:dir };
+  setHands(document.getElementById('zeroDial'), g, s, dir);
+  var t = document.getElementById('zeroDispTxt');
+  if(t && label) t.textContent = label;
+}
+function renderZeroPanel(){
+  var p = document.getElementById('zeroPanel');
+  var step = zs.step;
+
+  if(step===0){
+    p.innerHTML = '<h3 class="sec">第 1 步 · 选配可换测头</h3>'+
+      '<p class="mut mt-s">被测孔径公称尺寸 φ45 mm，应选哪一支可换测头（量程规格）？</p>'+
+      '<div class="mt" id="opts"></div>';
+    bindOpts(p, [
+      { t:'18～35 mm 规格', ok:false, why:'量程不够，装不进 φ45 的孔。' },
+      { t:'35～50 mm 规格', ok:true },
+      { t:'50～160 mm 规格', ok:false, why:'量程过大，测头间距无法调到略大于 φ45。' }
+    ], function(){ zs.step=1; renderZero(); });
+  }
+
+  else if(step===1){
+    p.innerHTML = '<h3 class="sec">第 2 步 · 装表并预压</h3>'+
+      '<p class="mut mt-s">把百分表装入表杆，使测头预先压缩 <b>0.5～1.0 mm</b>（大指针顺时针转过半圈到一圈）。拖动滑块调整预压量：</p>'+
+      '<div class="mt"><input type="range" id="prepress" min="0" max="2" step="0.05" value="'+zs.prepress+'"></div>'+
+      '<p class="mut mt-s">当前预压量：<b id="ppVal" style="color:#1d4ed8;">'+zs.prepress.toFixed(2)+' mm</b></p>'+
+      '<div id="ppFb" class="mt"></div>'+
+      '<button class="btn btn-primary btn-block mt" id="ppOk">确认预压量</button>';
+    var rg = document.getElementById('prepress');
+    function applyPP(v){
+      zs.prepress = v;
+      var g = Math.round(v*100) % 100;
+      var s = Math.floor(v);
+      zeroDispUpdate(g, s, 1, '预压 '+v.toFixed(2)+' mm');
+      document.getElementById('ppVal').textContent = v.toFixed(2)+' mm';
+    }
+    applyPP(parseFloat(rg.value));
+    rg.oninput = function(){ applyPP(parseFloat(rg.value)); };
+    document.getElementById('ppOk').onclick = function(){
+      var v = zs.prepress;
+      if(v<0.5 || v>1.0){
+        document.getElementById('ppFb').innerHTML = '<div class="fb bad">预压量 '+(v<0.5?'过小':'过大')+'。应调到 0.5～1.0 mm：太小指针不稳定，太大可能超出量程。请继续调整。</div>';
+        return;
+      }
+      zs.step=2; renderZero();
+    };
+  }
+
+  else if(step===2){
+    p.innerHTML = '<h3 class="sec">第 3 步 · 锁紧紧固螺钉</h3>'+
+      '<p class="mut mt-s">预压量确定后，必须旋紧<b>紧固螺钉</b>，把表头与可换测头锁定，防止测量中松动。点击下方按钮完成锁紧：</p>'+
+      '<button class="btn btn-primary btn-block mt" id="lockBtn">旋紧紧固螺钉</button>'+
+      '<div id="lockFb" class="mt"></div>';
+    document.getElementById('lockBtn').onclick = function(){
+      document.getElementById('lockFb').innerHTML = '<div class="fb ok">已锁紧。测量过程中表头与测头不会再松动，读数才稳定可靠。</div>';
+      setTimeout(function(){ zs.step=3; renderZero(); }, 900);
+    };
+  }
+
+  else if(step===3){
+    p.innerHTML = '<h3 class="sec">第 4 步 · 选标准环规</h3>'+
+      '<p class="mut mt-s">调零要用与被测孔径<b>相同公称尺寸</b>的标准环规。选哪一个？</p>'+
+      '<div class="mt" id="opts"></div>';
+    bindOpts(p, [
+      { t:'φ40 mm 标准环规', ok:false, why:'公称尺寸不对，这样对出的零位是错的。' },
+      { t:'φ45 mm 标准环规', ok:true },
+      { t:'φ50 mm 标准环规', ok:false, why:'公称尺寸不对，应与被测孔径一致。' }
+    ], function(){ zs.step=4; renderZero(); });
+  }
+
+  else if(step===4){
+    var dev = 0.9*zs.swing*zs.swing;
+    p.innerHTML = '<h3 class="sec">第 5 步 · 摆动找拐点</h3>'+
+      '<p class="mut mt-s">把测量头放入 φ45 环规，左右轻轻摆动，指针读数会变化；<b>最小读数</b>处即测头间距等于孔径（拐点）。拖动滑块摆动，停在最小值处：</p>'+
+      '<div class="mt"><input type="range" id="swing" min="-1" max="1" step="0.02" value="'+zs.swing+'"></div>'+
+      '<p class="mut mt-s">当前表盘读数：<b id="swVal" style="color:#1d4ed8;">'+dev.toFixed(2)+' mm</b>（越小越接近拐点）</p>'+
+      '<div id="swFb" class="mt"></div>'+
+      '<button class="btn btn-primary btn-block mt" id="swOk">就停在这里</button>';
+    var rg = document.getElementById('swing');
+    function applySw(v){
+      zs.swing = v;
+      var d = 0.9*v*v;
+      var g = Math.round(d*100) % 100;
+      var s = Math.floor(d);
+      zeroDispUpdate(g, s, 1, '表盘读数 '+d.toFixed(2)+' mm');
+      document.getElementById('swVal').textContent = d.toFixed(2)+' mm';
+    }
+    applySw(parseFloat(rg.value));
+    rg.oninput = function(){ applySw(parseFloat(rg.value)); };
+    document.getElementById('swOk').onclick = function(){
+      if(Math.abs(zs.swing) > 0.15){
+        document.getElementById('swFb').innerHTML = '<div class="fb bad">还没到拐点。继续来回摆动，把读数调到最小的位置再停——最小读数处才是孔径方向。</div>';
+        return;
+      }
+      zs.step=5; renderZero();
+    };
+  }
+
+  else if(step===5){
+    p.innerHTML = '<h3 class="sec">第 6 步 · 转动表盘对零</h3>'+
+      '<p class="mut mt-s">保持测量头在拐点不动，转动<b>表圈（表盘）</b>，使 0 刻线对准大指针；再用锁紧装置固定表圈。点击按钮完成对零：</p>'+
+      '<button class="btn btn-primary btn-block mt" id="zeroBtn">转动表盘使零位对准指针</button>'+
+      '<div id="zeroFb" class="mt"></div>';
+    document.getElementById('zeroBtn').onclick = function(){
+      zeroDispUpdate(0, 0, 1, '已对零：指针指向 0');
+      document.getElementById('zeroFb').innerHTML = '<div class="fb ok">已对零。此时大指针、小指针都指向 0，说明零位已经校准，可以取出测量工件了。</div>';
+      setTimeout(function(){ zs.step=6; renderZero(); }, 1000);
+    };
+  }
+
+  else if(step===6){
+    p.innerHTML = '<h3 class="sec">第 7 步 · 复检确认</h3>'+
+      '<p class="mut mt-s">调零后要重复摆动一次，确认最小读数仍在零位附近，零位才算可靠。点击按钮复核：</p>'+
+      '<button class="btn btn-primary btn-block mt" id="checkBtn">再次摆动复核</button>'+
+      '<div id="checkFb" class="mt"></div>';
+    document.getElementById('checkBtn').onclick = function(){
+      document.getElementById('checkFb').innerHTML = '<div class="fb ok">复核通过：摆动时指针最小读数稳定在 0 位，零位可靠。调零流程完成！</div>';
+      gastepDone();
+    };
+  }
+
+  if(zs.done) renderZeroDone();
+}
+function gastepDone(){
+  progress.zero = true; saveProgress();
+  syncReport();
+  zs.done = true;
+  setTimeout(function(){ renderZeroDone(); }, 900);
+}
+function renderZeroDone(){
+  var p = document.getElementById('zeroPanel');
+  p.innerHTML = ''+
+    '<h3 class="sec">调零完成 ✓</h3>'+
+    '<p class="mut mt-s">你已完整走完调零流程：</p>'+
+    '<p class="mut mt-s">选测头 → 预压 0.5～1 mm → 锁紧 → 选同尺寸环规 → 摆动找拐点 → 转表盘对零 → 复检。</p>'+
+    '<button class="btn btn-primary btn-block mt" id="zeroNext">进入动态表盘读数</button>'+
+    '<button class="btn btn-ghost btn-block mt-s" id="zeroRetry">再来一遍</button>';
+  document.getElementById('zeroNext').onclick = function(){ render('read'); };
+  document.getElementById('zeroRetry').onclick = function(){ viewZero(); };
+}
+function bindOpts(container, list, onRight){
+  var box = container.querySelector('#opts') || container;
+  box.innerHTML = '';
+  list.forEach(function(it){
+    var b = document.createElement('button');
+    b.className = 'opt';
+    b.textContent = it.t;
+    b.onclick = function(){
+      if(it.ok){
+        b.classList.add('ok');
+        var f = document.createElement('div'); f.className='fb ok mt-s'; f.innerHTML = '选对了。'+it.t+' 符合要求，进入下一步。';
+        box.appendChild(f);
+        Array.prototype.forEach.call(box.querySelectorAll('button'), function(x){ x.disabled = true; });
+        setTimeout(onRight, 850);
+      }else{
+        b.classList.add('bad');
+        var f2 = document.createElement('div'); f2.className='fb bad mt-s'; f2.innerHTML = '不对。'+it.why;
+        box.appendChild(f2);
+      }
+    };
+    box.appendChild(b);
+  });
+}
+
+/* ==================== ③ 动态表盘读数 ==================== */
+var BASES = [25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100];
+var cur = null, answered = false, qCount = 0;
+var REASON_META = {
+  dir:    { label:'方向判反（顺−逆+）', color:'#ef4444' },
+  nodial: { label:'完全没读指针偏移', color:'#f43f5e' },
+  onlydev:{ label:'把偏差当成了尺寸', color:'#f97316' },
+  nosmall:{ label:'漏读小指针整圈', color:'#eab308' },
+  nobig:  { label:'漏读大指针小数', color:'#0ea5e9' },
+  scale:  { label:'数量级读错', color:'#8b5cf6' },
+  generic:{ label:'综合读数偏差', color:'#64748b' }
+};
+var FEEDBACK_TEXT = {
+  dir:     '偏离方向判断反了。以对零位置为界，大指针<b>顺时针偏为「−」、逆时针偏为「+」</b>：顺时针说明孔径变小要减，逆时针说明孔径变大要加。',
+  nodial:  '你没有把指针的偏移量代进去。对零后指针偏离零位的格数就是偏差，必须参与计算：实际尺寸 = 基准尺寸 ± 偏移量。',
+  onlydev: '你填的是偏差量，题目要的是被测孔径的<b>实际尺寸</b>，应该是「基准尺寸 ± 偏差量」的结果。',
+  nosmall: '漏读了小指针的整圈数。大指针每转一整圈代表 1 mm，小指针偏 1 格就是 1 mm，这部分不能漏。',
+  nobig:   '漏读了大指针的小数部分。大指针偏离零位的每一格代表 <b>0.01 mm</b>，要按格数累计。',
+  scale:   '数量级读错了。大指针 1 格是 0.01 mm，转一整圈才是 1 mm；不要按 0.1 mm 一格去算。',
+  generic: '读数有偏差。建议按四步法逐步核对：小指针整圈数 → 大指针格数 → 偏离方向 → 代入公式。'
+};
+
+function viewRead(){
+  app.innerHTML = ''+
+  '<div class="wrap">'+
+    backBar('动态表盘读数','返回导航',function(){ render('dash'); })+
+    '<div class="grid two">'+
+      '<div class="card fade-up">'+
+        '<div class="between mb"><h2 class="sec">表盘视窗</h2><span id="basePill" class="tag">对零基准 50.00 mm</span></div>'+
+        '<div id="readDial"></div>'+
+        '<p class="mut mt" style="text-align:center;">测量前已用标准环规对零：大指针指 0 格、小指针指 0 格。</p>'+
+      '</div>'+
+      '<div class="fade-up">'+
+        '<div class="card" id="qCard">'+
+          '<div class="between mb"><h2 class="sec">读一读，孔径是多少</h2><span id="qIndex" class="tag">第 1 题</span></div>'+
+          '<p class="mut mt-s" id="qText">基准尺寸为 <b>50.00</b> mm，读出当前示值并算出实际尺寸，精确到 0.01 mm。</p>'+
+          '<div class="row mt">'+
+            '<span class="mut" style="font-weight:600;">实际尺寸 =</span>'+
+            '<input id="answer" type="number" step="0.01" placeholder="0.00" style="flex:1;padding:12px 14px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:18px;font-weight:700;text-align:center;font-family:inherit;">'+
+            '<span class="mut">mm</span>'+
+          '</div>'+
+          '<button class="btn btn-primary btn-block mt" id="submitBtn">提交答案</button>'+
+          '<button class="btn btn-ghost btn-block mt-s" id="hintBtn">看读数步骤</button>'+
+          '<div id="feedback" class="mt"></div>'+
+          '<div id="solution" class="mt" style="display:none;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px;">'+
+            '<h3 class="sec" style="font-size:14px;">标准读数步骤</h3>'+
+            '<div id="solutionList" class="mt-s mut" style="color:#334155;"></div>'+
+          '</div>'+
+          '<div class="mt" id="nextWrap" style="display:none;"><button class="btn btn-primary btn-block" id="nextBtn">下一题</button></div>'+
+        '</div>'+
+        '<div class="card mt">'+
+          '<h3 class="sec">练习统计</h3>'+
+          '<div class="between mt-s"><span class="mut">已答题数</span><b id="statTotal">0</b></div>'+
+          '<div class="between mt-s"><span class="mut">答对</span><b id="statRight">0</b></div>'+
+          '<div class="between mt-s"><span class="mut">连续答对</span><b id="statStreak">0</b></div>'+
+          '<div class="mt-s"><div class="bar"><i id="rateBar"></i></div></div>'+
+          '<p class="mut mt-s" id="rateText">正确率 0%</p>'+
+          '<h3 class="sec mt">错因分布</h3>'+
+          '<div class="mt-s" id="reasonList"><p class="mut">还没有错题，继续保持。</p></div>'+
+        '</div>'+
+      '</div>'+
+    '</div>'+
+  '</div>';
+  document.getElementById('submitBtn').onclick = readSubmit;
+  document.getElementById('hintBtn').onclick = function(){
+    var s = document.getElementById('solution');
+    if(s.style.display==='none'){ showSolution(); } else { s.style.display='none'; }
+  };
+  document.getElementById('answer').addEventListener('keydown', function(e){ if(e.key==='Enter') readSubmit(); });
+  renderReadStats();
+  newQuestion();
+}
+function newQuestion(){
+  var B = BASES[Math.floor(Math.random()*BASES.length)];
+  var dir = Math.random()<0.5 ? 1 : -1;
+  var s = (Math.random()<0.5) ? 0 : dir;
+  var g = 1 + Math.floor(Math.random()*99);
+  var d = Math.abs(s) + g/100;
+  d = Math.round(d*100)/100;
+  var actual = dir>0 ? B-d : B+d;
+  actual = Math.round(actual*100)/100;
+  cur = { B:B, dir:dir, s:s, g:g, d:d, actual:actual };
+  qCount++; answered = false;
+
+  var box = document.getElementById('readDial');
+  box.innerHTML = dialSVG({ g:g, s:s, dir:dir });
+  playDial(box, g, s, dir);
+  document.getElementById('basePill').innerHTML = '对零基准 ' + B.toFixed(2) + ' mm';
+  document.getElementById('qIndex').textContent = '第 ' + qCount + ' 题';
+  document.getElementById('qText').innerHTML = '基准尺寸为 <b>' + B.toFixed(2) + '</b> mm，读出当前示值并算出实际尺寸，精确到 0.01 mm。';
+  var inp = document.getElementById('answer');
+  inp.value=''; inp.disabled=false; inp.focus();
+  document.getElementById('submitBtn').style.display='';
+  document.getElementById('feedback').innerHTML='';
+  document.getElementById('solution').style.display='none';
+  document.getElementById('nextWrap').style.display='none';
+}
+function judgeRead(u){
+  var c = cur, tol = 0.006;
+  if(Math.abs(u-c.actual) < tol) return { ok:true };
+  var d = c.d;
+  var reverse = c.dir>0 ? c.B+d : c.B-d;
+  var noDial  = c.B;
+  var onlyDev = d;
+  var noSmall = c.dir>0 ? c.B - c.g/100 : c.B + c.g/100;
+  var noBig   = c.dir>0 ? c.B - Math.abs(c.s) : c.B + Math.abs(c.s);
+  var scale   = c.dir>0 ? c.B - (c.g/100*10 + Math.abs(c.s)) : c.B + (c.g/100*10 + Math.abs(c.s));
+  if(Math.abs(u-reverse) < tol) return { ok:false, key:'dir' };
+  if(Math.abs(u-onlyDev) < tol) return { ok:false, key:'onlydev' };
+  if(Math.abs(u-noDial)  < tol) return { ok:false, key:'nodial' };
+  if(c.s!==0 && Math.abs(u-noSmall) < tol) return { ok:false, key:'nosmall' };
+  if(c.g!==0 && Math.abs(u-noBig)   < tol) return { ok:false, key:'nobig' };
+  if(Math.abs(u-scale) < 0.006) return { ok:false, key:'scale' };
+  return { ok:false, key:'generic' };
+}
+function solutionParts(){
+  var c = cur, sAbs = Math.abs(c.s);
+  var sTxt = c.s===0 ? '指向 0 格' : ('指向 ' + (c.s>0?'+1':'-1') + ' 格');
+  var bigMM = (c.g*0.01).toFixed(2);
+  var dTxt = c.d.toFixed(2);
+  var dirTxt = c.dir>0 ? '顺时针' : '逆时针';
+  var signTxt = c.dir>0 ? '−' : '+';
+  var signWord = c.dir>0 ? '取「−」（顺减）' : '取「+」（逆加）';
+  return [
+    '小指针读数：' + sTxt + ' → <b>' + sAbs.toFixed(2) + ' mm</b>',
+    '大指针读数：偏离零位 ' + c.g + ' 格 → ' + c.g + ' × 0.01 = <b>' + bigMM + ' mm</b>',
+    '偏移量合计：' + sAbs.toFixed(2) + ' + ' + bigMM + ' = <b>' + dTxt + ' mm</b>',
+    '判断方向：大指针' + dirTxt + '偏离零位，' + signWord,
+    '代入计算：' + c.B.toFixed(2) + ' ' + signTxt + ' ' + dTxt + ' = <b style="color:#1d4ed8;">' + c.actual.toFixed(2) + ' mm</b>'
+  ];
+}
+function showSolution(){
+  var list = document.getElementById('solutionList');
+  list.innerHTML = '';
+  solutionParts().forEach(function(txt){
+    var p = document.createElement('p');
+    p.className = 'mt-s';
+    p.innerHTML = '· ' + txt;
+    list.appendChild(p);
+  });
+  document.getElementById('solution').style.display='';
+}
+function readSubmit(){
+  if(answered) return;
+  var inp = document.getElementById('answer');
+  var raw = inp.value.trim();
+  if(raw===''){ inp.focus(); return; }
+  var u = parseFloat(raw);
+  if(isNaN(u)){ inp.focus(); return; }
+  answered = true;
+
+  var res = judgeRead(u);
+  readStats.total++;
+  var fb = document.getElementById('feedback');
+  if(res.ok){
+    readStats.right++; readStats.streak++;
+    if(readStats.streak > readStats.best) readStats.best = readStats.streak;
+    fb.innerHTML = '<div class="fb ok"><b>读数正确</b><br>实际尺寸 <b>' + cur.actual.toFixed(2) + ' mm</b>。' +
+      (cur.s!==0 ? '小指针整圈 ' + Math.abs(cur.s) + ' mm，' : '') +
+      '大指针 ' + cur.g + ' 格（' + (cur.g*0.01).toFixed(2) + ' mm），大指针' + (cur.dir>0?'顺时针':'逆时针') + '偏离零位，' +
+      (cur.dir>0?'基准尺寸减去':'基准尺寸加上') + '偏移量。</div>';
+  }else{
+    readStats.streak = 0; readReasons[res.key]++;
+    fb.innerHTML = '<div class="fb bad"><b>读数不对，再看看表盘</b><br>' + FEEDBACK_TEXT[res.key] +
+      '<br><span class="mut" style="color:#7f1d1d;">你的答案：<b>' + esc(raw) + '</b> mm　正确答案：<b>' + cur.actual.toFixed(2) + ' mm</b></span></div>';
+  }
+  inp.disabled = true;
+  document.getElementById('submitBtn').style.display='none';
+  document.getElementById('nextWrap').style.display='';
+  document.getElementById('nextBtn').onclick = newQuestion;
+  showSolution();
+  renderReadStats();
+  syncReport();
+}
+function renderReadStats(){
+  var t = readStats.total, r = readStats.right;
+  var p = t>0 ? Math.round(r/t*100) : 0;
+  document.getElementById('statTotal').textContent = t;
+  document.getElementById('statRight').textContent = r;
+  document.getElementById('statStreak').textContent = readStats.streak;
+  document.getElementById('rateBar').style.width = p+'%';
+  document.getElementById('rateBar').style.background = 'linear-gradient(90deg,#16a34a,#4ade80)';
+  document.getElementById('rateText').textContent = '正确率 ' + p + '%';
+  var box = document.getElementById('reasonList');
+  var keys = Object.keys(readReasons).filter(function(k){ return readReasons[k] > 0; });
+  if(keys.length===0){ box.innerHTML = '<p class="mut">还没有错题，继续保持。</p>'; }
+  else{
+    var max = Math.max.apply(null, keys.map(function(k){ return readReasons[k]; }));
+    var h = '';
+    keys.sort(function(a,b){ return readReasons[b]-readReasons[a]; }).forEach(function(k){
+      var m = REASON_META[k];
+      var w = Math.round(readReasons[k]/max*100);
+      h += '<div class="row" style="margin-top:8px;">'+
+             '<span class="mut" style="width:118px;flex:none;">'+m.label+'</span>'+
+             '<span class="bar" style="flex:1;"><i style="width:'+w+'%;background:'+m.color+';"></i></span>'+
+             '<b style="width:20px;text-align:right;flex:none;">'+readReasons[k]+'</b>'+
+           '</div>';
+    });
+    box.innerHTML = h;
+  }
+  if(t>0 && !progress.read){ progress.read = true; saveProgress(); }
+}
+
+/* ==================== 学习报告 ==================== */
+function viewReport(){
+  var doneCount = (progress.struct?1:0)+(progress.zero?1:0)+(progress.read?1:0);
+  var pct = Math.round(readStats.total>0 ? readStats.right/readStats.total*100 : 0);
+  var rows = '';
+  [['struct','结构认知'],['zero','模拟调零'],['read','动态表盘读数']].forEach(function(it){
+    rows += '<tr><td>'+it[1]+'</td><td>'+(progress[it[0]] ? '<b style="color:#15803d;">已完成</b>' : '<span class="mut">未完成</span>')+'</td></tr>';
+  });
+  var reasons = '';
+  Object.keys(readReasons).forEach(function(k){
+    if(readReasons[k]>0) reasons += '· ' + REASON_META[k].label + '：' + readReasons[k] + ' 次<br>';
+  });
+  if(!reasons) reasons = '暂无错题记录。';
+
+  var syncTxt = STUDENT.guest ? '游客体验模式，成绩不上传。'
+    : (!NET.on ? '离线模式，成绩保存在本机。'
+    : (NET.sid ? '已签到，成绩已同步给老师。' : '尚未签到，成绩未上传。'));
+
+  app.innerHTML = ''+
+  '<div class="wrap" style="max-width:620px;">'+
+    backBar('学习报告','返回导航',function(){ render('dash'); })+
+    '<div class="card fade-up">'+
+      '<h2 class="sec">'+esc(STUDENT.cls)+' · '+esc(STUDENT.name)+'</h2>'+
+      '<div class="mt"><table class="tb"><thead><tr><th>实训模块</th><th>状态</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+      '<p class="mut mt">三模块完成度：<b>'+doneCount+'/3</b>　'+signTag()+'</p>'+
+      '<div class="netbar" id="netHint"><i></i></div>'+
+    '</div>'+
+    '<div class="card mt">'+
+      '<h3 class="sec">读数练习成绩</h3>'+
+      '<p class="mut mt-s">已答题 <b>'+readStats.total+'</b> 道，答对 <b>'+readStats.right+'</b> 道，正确率 <b>'+pct+'%</b>，最长连对 <b>'+readStats.best+'</b> 题。</p>'+
+      '<h3 class="sec mt">错因分布</h3>'+
+      '<p class="mut mt-s">'+reasons+'</p>'+
+    '</div>'+
+    '<div class="card mt">'+
+      '<h3 class="sec">下一步建议</h3>'+
+      '<p class="mut mt-s">'+(pct>=80 ? '读数掌握良好，可以加快速度、挑战更大量程。' : (pct>=60 ? '基本掌握，建议重点复习错因分布中最多的那一类。' : '建议回到「模拟调零」把零位弄清楚，再练读数四步法。'))+'</p>'+
+      '<p class="mut mt-s">'+syncTxt+'</p>'+
+    '</div>'+
+    '<div class="mt"><button class="btn btn-ghost btn-block" id="backDash">返回实训导航</button></div>'+
+  '</div>';
+  document.getElementById('backDash').onclick = function(){ render('dash'); };
+  refreshNetHint();
+}
+
+/* ==================== 公共：返回栏 ==================== */
+function backBar(title, backText, onBack){
+  var id = 'back_'+Math.random().toString(36).slice(2,8);
+  setTimeout(function(){
+    var el = document.getElementById(id);
+    if(el) el.onclick = onBack;
+  }, 0);
+  return '<div class="between mb">'+
+    '<h1 style="font-size:20px;font-weight:800;margin:0;">'+title+'</h1>'+
+    '<button class="linkbtn" id="'+id+'">← '+backText+'</button>'+
+  '</div>';
+}
+
+/* ==================== 启动 ==================== */
+(function boot(){
+  var params = new URLSearchParams(location.search);
+  var stu = params.get('stu') || params.get('role');
+  if(stu==='1' || stu==='guest' || params.get('signin')==='1'){ render('login'); return; }
+  if(STUDENT && STUDENT.name && !STUDENT.guest){
+    probeServer();
+    syncReport();
+    render('dash');
+    return;
+  }
+  render('login');
+})();
+
+/* 心跳：让教师端看板知道学生在课堂里 */
+setInterval(function(){
+  if(NET.on && NET.sid && STUDENT.name && !STUDENT.guest){
+    apiPost('/api/report', { sid: NET.sid });
+  }
+}, 60000);
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+# 编译产物
+/bore-gauge-class
+/server
+*.exe
+
+# 运行数据（含学生姓名与成绩，别提交）
+/data/
+data.json
+data.json.bak
+data.json.tmp
+
+# 编辑器
+.idea/
+.vscode/
+*.swp
+.DS_Store

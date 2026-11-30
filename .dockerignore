@@ -1,0 +1,6 @@
+.git
+.github
+data
+data.json*
+*.exe
+*.md
