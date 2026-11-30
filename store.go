@@ -16,8 +16,27 @@ const (
 	maxEvents    = 200 // 每个房间的课堂动态最多保留多少条
 	boardEvents  = 40  // 看板一次返回多少条
 	onlineWindow = 120 * time.Second
-	fileVersion  = 2
+	fileVersion  = 3
 )
+
+// 角色：owner（超级管理员）> admin（管普通老师）> user（普通老师）。
+const (
+	RoleOwner = "owner"
+	RoleAdmin = "admin"
+	RoleUser  = "user"
+)
+
+func roleRank(r string) int {
+	switch r {
+	case RoleOwner:
+		return 3
+	case RoleAdmin:
+		return 2
+	case RoleUser:
+		return 1
+	}
+	return 0
+}
 
 var (
 	reasonKeys = []string{"dir", "nodial", "onlydev", "nosmall", "nobig", "scale", "generic"}
@@ -48,10 +67,8 @@ var (
 	ErrUserExists = errors.New("user exists")
 	// ErrUserNotFound 要操作的用户不存在。
 	ErrUserNotFound = errors.New("user not found")
-	// ErrLastAdmin 不允许删掉最后一个管理员。
-	ErrLastAdmin = errors.New("last admin")
-	// ErrDeleteSelf 不允许删自己。
-	ErrDeleteSelf = errors.New("cannot delete self")
+	// ErrCannotDeleteOwner owner 账号不允许删除（包括想删自己的 owner）。
+	ErrCannotDeleteOwner = errors.New("cannot delete owner")
 )
 
 type Progress struct {
@@ -94,11 +111,11 @@ type Event struct {
 	TS   int64  `json:"ts"`
 }
 
-// User 是老师账号。管理员同时也是老师，有自己的房间。
+// User 是老师账号。owner / admin 同时也是老师，有自己的房间。
 type User struct {
 	Username      string `json:"username"`
 	Pass          string `json:"pass"` // pbkdf2-sha256$iter$salt$hash
-	IsAdmin       bool   `json:"is_admin"`
+	Role          string `json:"role"` // owner / admin / user
 	CreatedAt     int64  `json:"created_at"`
 	PassChangedAt int64  `json:"pass_changed_at"`
 	DefaultPass   bool   `json:"default_pass"`
@@ -107,7 +124,7 @@ type User struct {
 // UserView 是返回给前端的用户信息，永远不带口令哈希。
 type UserView struct {
 	Username    string `json:"username"`
-	IsAdmin     bool   `json:"is_admin"`
+	Role        string `json:"role"`
 	CreatedAt   int64  `json:"created_at"`
 	DefaultPass bool   `json:"default_pass"`
 }
@@ -118,10 +135,26 @@ type Room struct {
 	Events   []Event             `json:"events"`
 }
 
-type fileV2 struct {
+type fileData struct {
 	Version int              `json:"version"`
 	Users   map[string]*User `json:"users"`
 	Rooms   map[string]*Room `json:"rooms"`
+}
+
+// fileV2 是上一版的落盘结构（只有管理员/普通老师两档），只用于读取和升级。
+type fileV2 struct {
+	Version int                `json:"version"`
+	Users   map[string]*userV2 `json:"users"`
+	Rooms   map[string]*Room   `json:"rooms"`
+}
+
+type userV2 struct {
+	Username      string `json:"username"`
+	Pass          string `json:"pass"`
+	IsAdmin       bool   `json:"is_admin"`
+	CreatedAt     int64  `json:"created_at"`
+	PassChangedAt int64  `json:"pass_changed_at"`
+	DefaultPass   bool   `json:"default_pass"`
 }
 
 // Store 是全部持久状态：账号表 + 每个老师的房间，落盘到单个 JSON 文件。
@@ -155,19 +188,43 @@ func NewStore(path string) (*Store, error) {
 	return s, nil
 }
 
-// load 兼容 v1（扁平的 sid -> 学生）和 v2（账号 + 房间）。
+// load 兼容 v1（扁平的 sid -> 学生）、v2（两档角色）和 v3（三级角色）。
 func (s *Store) load(buf []byte) error {
 	var head struct {
 		Version int `json:"version"`
 	}
 	_ = json.Unmarshal(buf, &head)
 
-	if head.Version >= fileVersion {
-		var f fileV2
+	switch {
+	case head.Version >= 3:
+		var f fileData
 		if err := json.Unmarshal(buf, &f); err != nil {
 			return fmt.Errorf("%s 解析失败：%v\n请修复该文件，或先把它改名备份再用空文件启动", s.path, err)
 		}
 		s.users = f.Users
+		s.rooms = f.Rooms
+		return nil
+
+	case head.Version == 2:
+		var f fileV2
+		if err := json.Unmarshal(buf, &f); err != nil {
+			return fmt.Errorf("%s 解析失败：%v\n请修复该文件，或先把它改名备份再用空文件启动", s.path, err)
+		}
+		s.users = map[string]*User{}
+		for name, u := range f.Users {
+			role := RoleUser
+			if u.IsAdmin {
+				role = RoleOwner // 两档时代的管理员就是现在的 owner
+			}
+			s.users[name] = &User{
+				Username:      u.Username,
+				Pass:          u.Pass,
+				Role:          role,
+				CreatedAt:     u.CreatedAt,
+				PassChangedAt: u.PassChangedAt,
+				DefaultPass:   u.DefaultPass,
+			}
+		}
 		s.rooms = f.Rooms
 		return nil
 	}
@@ -192,6 +249,9 @@ func (s *Store) normalize() {
 	}
 	for name, u := range s.users {
 		u.Username = name
+		if roleRank(u.Role) == 0 {
+			u.Role = RoleUser
+		}
 	}
 	for _, r := range s.rooms {
 		if r.Students == nil {
@@ -218,7 +278,7 @@ func (s *Store) Path() string { return s.path }
 
 // saveLocked 原子写：先写 .tmp 再 rename，失败时保留旧文件和 .bak。
 func (s *Store) saveLocked() error {
-	f := fileV2{Version: fileVersion, Users: s.users, Rooms: s.rooms}
+	f := fileData{Version: fileVersion, Users: s.users, Rooms: s.rooms}
 	buf, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err
@@ -240,7 +300,7 @@ func (s *Store) saveLocked() error {
 
 /* ---------------------------------------------------------------- 账号 */
 
-// SeedAdmin 只在完全没有任何账号时创建初始管理员，返回是否创建。
+// SeedAdmin 只在完全没有任何账号时创建初始 owner，返回是否创建。
 func (s *Store) SeedAdmin(name, encoded string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -251,7 +311,7 @@ func (s *Store) SeedAdmin(name, encoded string) (bool, error) {
 	s.users[name] = &User{
 		Username:      name,
 		Pass:          encoded,
-		IsAdmin:       true,
+		Role:          RoleOwner,
 		CreatedAt:     now,
 		PassChangedAt: now,
 		DefaultPass:   true,
@@ -280,7 +340,7 @@ func (s *Store) ListUsers() []UserView {
 	for _, u := range s.users {
 		out = append(out, UserView{
 			Username:    u.Username,
-			IsAdmin:     u.IsAdmin,
+			Role:        u.Role,
 			CreatedAt:   u.CreatedAt,
 			DefaultPass: u.DefaultPass,
 		})
@@ -289,7 +349,7 @@ func (s *Store) ListUsers() []UserView {
 	return out
 }
 
-func (s *Store) CreateUser(name, encoded string, isAdmin bool) error {
+func (s *Store) CreateUser(name, encoded, role string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.users[name]; ok {
@@ -299,7 +359,7 @@ func (s *Store) CreateUser(name, encoded string, isAdmin bool) error {
 	s.users[name] = &User{
 		Username:      name,
 		Pass:          encoded,
-		IsAdmin:       isAdmin,
+		Role:          role,
 		CreatedAt:     now,
 		PassChangedAt: now,
 		DefaultPass:   false,
@@ -310,27 +370,17 @@ func (s *Store) CreateUser(name, encoded string, isAdmin bool) error {
 	return s.saveLocked()
 }
 
-// DeleteUser 删账号连同他的房间。caller 用于阻止删自己。
-func (s *Store) DeleteUser(caller, name string) error {
+// DeleteUser 删账号连同他的房间。
+// 能不能删（删自己、删 owner、admin 只能删 user）由 handler 按调用者角色判断。
+func (s *Store) DeleteUser(name string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	u, ok := s.users[name]
 	if !ok {
 		return ErrUserNotFound
 	}
-	if caller == name {
-		return ErrDeleteSelf
-	}
-	if u.IsAdmin {
-		admins := 0
-		for _, x := range s.users {
-			if x.IsAdmin {
-				admins++
-			}
-		}
-		if admins <= 1 {
-			return ErrLastAdmin
-		}
+	if u.Role == RoleOwner {
+		return ErrCannotDeleteOwner
 	}
 	delete(s.users, name)
 	delete(s.rooms, name)

@@ -54,6 +54,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/users", s.handleUserList)
 	mux.HandleFunc("POST /api/users", s.handleUserCreate)
 	mux.HandleFunc("POST /api/users/delete", s.handleUserDelete)
+	mux.HandleFunc("POST /api/users/password", s.handleUserPassword)
 
 	// 老师自己的房间
 	mux.HandleFunc("GET /api/board", s.handleBoard)
@@ -154,16 +155,43 @@ func (s *Server) requireUser(w http.ResponseWriter, r *http.Request) (string, Us
 	return name, u, true
 }
 
-func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) (string, User, bool) {
+// requireManager 要求 owner 或 admin。
+func (s *Server) requireManager(w http.ResponseWriter, r *http.Request) (string, User, bool) {
 	name, u, ok := s.requireUser(w, r)
 	if !ok {
 		return "", User{}, false
 	}
-	if !u.IsAdmin {
+	if roleRank(u.Role) < roleRank(RoleAdmin) {
 		writeErr(w, http.StatusForbidden, "forbidden", "需要管理员权限")
 		return "", User{}, false
 	}
 	return name, u, true
+}
+
+// canManage 判断 caller 能不能改密码 / 删除 target。
+// 自己改自己走 /api/auth/password，这里一律拒绝。
+func canManage(caller, target User) bool {
+	if caller.Username == target.Username {
+		return false
+	}
+	switch caller.Role {
+	case RoleOwner:
+		return target.Role != RoleOwner
+	case RoleAdmin:
+		return target.Role == RoleUser
+	}
+	return false
+}
+
+// canCreateRole：owner 能建 admin/user，admin 只能建 user，owner 本身不新建。
+func canCreateRole(caller User, role string) bool {
+	switch caller.Role {
+	case RoleOwner:
+		return role == RoleAdmin || role == RoleUser
+	case RoleAdmin:
+		return role == RoleUser
+	}
+	return false
 }
 
 /* ---------------------------------------------------------------- 账号接口 */
@@ -203,7 +231,7 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 	log.Printf("登录 %s", name)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "token": tok, "username": name,
-		"is_admin": u.IsAdmin, "default_pass": u.DefaultPass,
+		"role": u.Role, "default_pass": u.DefaultPass,
 	})
 }
 
@@ -213,7 +241,7 @@ func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok": true, "username": name, "is_admin": u.IsAdmin, "default_pass": u.DefaultPass,
+		"ok": true, "username": name, "role": u.Role, "default_pass": u.DefaultPass,
 	})
 }
 
@@ -256,27 +284,32 @@ func (s *Server) handleAuthPassword(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "storage", "数据保存失败，请稍后再试")
 		return
 	}
+	// 改完密码把这个人所有旧会话踢掉，再给当前页面发一张新的，
+	// 别的设备上的登录会立刻失效，当前这台不掉线。
+	s.sessions.dropUser(name)
+	tok := s.sessions.create(name)
 	log.Printf("修改密码 %s", name)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "token": tok})
 }
 
 /* ---------------------------------------------------------------- 用户管理 */
 
 func (s *Server) handleUserList(w http.ResponseWriter, r *http.Request) {
-	if _, _, ok := s.requireAdmin(w, r); !ok {
+	if _, _, ok := s.requireManager(w, r); !ok {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "users": s.store.ListUsers()})
 }
 
 func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
-	if _, _, ok := s.requireAdmin(w, r); !ok {
+	_, caller, ok := s.requireManager(w, r)
+	if !ok {
 		return
 	}
 	var req struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
-		IsAdmin  bool   `json:"is_admin"`
+		Role     string `json:"role"`
 	}
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "请求格式不对")
@@ -291,13 +324,25 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "密码至少 8 位")
 		return
 	}
+	role := strings.ToLower(strings.TrimSpace(req.Role))
+	if role == "" {
+		role = RoleUser
+	}
+	if role == RoleOwner {
+		writeErr(w, http.StatusBadRequest, "bad_request", "owner 只能有一个，不能新建")
+		return
+	}
+	if !canCreateRole(caller, role) {
+		writeErr(w, http.StatusForbidden, "forbidden", "你没有创建这种角色的权限")
+		return
+	}
 	enc, err := hashPassword(req.Password)
 	if err != nil {
 		log.Printf("口令哈希失败: %v", err)
 		writeErr(w, http.StatusInternalServerError, "storage", "创建失败，请稍后再试")
 		return
 	}
-	if err := s.store.CreateUser(name, enc, req.IsAdmin); err != nil {
+	if err := s.store.CreateUser(name, enc, role); err != nil {
 		if errors.Is(err, ErrUserExists) {
 			writeErr(w, http.StatusConflict, "conflict", "用户名已存在")
 			return
@@ -306,12 +351,12 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "storage", "数据保存失败，请稍后再试")
 		return
 	}
-	log.Printf("新建用户 %s", name)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "username": name})
+	log.Printf("新建用户 %s（%s）", name, role)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "username": name, "role": role})
 }
 
 func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request) {
-	caller, _, ok := s.requireAdmin(w, r)
+	caller, cuser, ok := s.requireManager(w, r)
 	if !ok {
 		return
 	}
@@ -327,22 +372,79 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "缺少用户名")
 		return
 	}
-	if err := s.store.DeleteUser(caller, name); err != nil {
-		switch {
-		case errors.Is(err, ErrUserNotFound):
-			writeErr(w, http.StatusNotFound, "not_found", "用户不存在")
-		case errors.Is(err, ErrDeleteSelf):
-			writeErr(w, http.StatusBadRequest, "cannot_delete_self", "不能删除自己")
-		case errors.Is(err, ErrLastAdmin):
-			writeErr(w, http.StatusBadRequest, "last_admin", "不能删除最后一个管理员")
-		default:
-			log.Printf("删用户落盘失败: %v", err)
-			writeErr(w, http.StatusInternalServerError, "storage", "数据保存失败，请稍后再试")
-		}
+	if name == caller {
+		writeErr(w, http.StatusBadRequest, "cannot_delete_self", "不能删除自己")
+		return
+	}
+	target, exists := s.store.User(name)
+	if !exists {
+		writeErr(w, http.StatusNotFound, "not_found", "用户不存在")
+		return
+	}
+	if target.Role == RoleOwner {
+		writeErr(w, http.StatusBadRequest, "cannot_delete_owner", "owner 账号不允许删除")
+		return
+	}
+	if !canManage(cuser, target) {
+		writeErr(w, http.StatusForbidden, "forbidden", "admin 只能删除普通老师")
+		return
+	}
+	if err := s.store.DeleteUser(name); err != nil {
+		log.Printf("删用户落盘失败: %v", err)
+		writeErr(w, http.StatusInternalServerError, "storage", "数据保存失败，请稍后再试")
 		return
 	}
 	s.sessions.dropUser(name)
-	log.Printf("删除用户 %s", name)
+	log.Printf("%s 删除了用户 %s", caller, name)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// handleUserPassword 是管理员给人重置密码，不需要原密码。
+// 目标账号的所有登录会被踢掉，让他用新密码重新登录。
+func (s *Server) handleUserPassword(w http.ResponseWriter, r *http.Request) {
+	caller, cuser, ok := s.requireManager(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", "请求格式不对")
+		return
+	}
+	name := strings.TrimSpace(req.Username)
+	if name == caller {
+		writeErr(w, http.StatusBadRequest, "use_self_service", "改自己的密码请用右上角「改密码」")
+		return
+	}
+	target, exists := s.store.User(name)
+	if !exists {
+		writeErr(w, http.StatusNotFound, "not_found", "用户不存在")
+		return
+	}
+	if !canManage(cuser, target) {
+		writeErr(w, http.StatusForbidden, "forbidden", "你没有修改这个账号密码的权限")
+		return
+	}
+	if !validPassword(req.Password) {
+		writeErr(w, http.StatusBadRequest, "bad_request", "密码至少 8 位")
+		return
+	}
+	enc, err := hashPassword(req.Password)
+	if err != nil {
+		log.Printf("口令哈希失败: %v", err)
+		writeErr(w, http.StatusInternalServerError, "storage", "修改失败，请稍后再试")
+		return
+	}
+	if err := s.store.SetPassword(name, enc, false); err != nil {
+		log.Printf("重置密码落盘失败: %v", err)
+		writeErr(w, http.StatusInternalServerError, "storage", "数据保存失败，请稍后再试")
+		return
+	}
+	s.sessions.dropUser(name)
+	log.Printf("%s 重置了 %s 的密码", caller, name)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 

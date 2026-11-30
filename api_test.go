@@ -216,6 +216,149 @@ func TestCORSAllowsAuthorization(t *testing.T) {
 	}
 }
 
+// owner / admin / user 三级权限矩阵。
+func TestRoleMatrix(t *testing.T) {
+	_, ts := newTestAPI(t)
+	ownerTok := loginAs(t, ts, "admin", testAdminPass)
+
+	// owner 建 admin
+	if code, body := call(t, ts, "POST", "/api/users", ownerTok, map[string]any{
+		"username": "管理员甲", "password": "adminpass999", "role": "admin",
+	}); code != 200 {
+		t.Fatalf("owner 建 admin 失败: %d %v", code, body)
+	}
+	adminTok := loginAs(t, ts, "管理员甲", "adminpass999")
+
+	// owner 建 user
+	if code, body := call(t, ts, "POST", "/api/users", ownerTok, map[string]any{
+		"username": "张老师", "password": "userpass999", "role": "user",
+	}); code != 200 {
+		t.Fatalf("owner 建 user 失败: %d %v", code, body)
+	}
+	userTok := loginAs(t, ts, "张老师", "userpass999")
+
+	// 不能建第二个 owner
+	if code, _ := call(t, ts, "POST", "/api/users", ownerTok, map[string]any{
+		"username": "另一个owner", "password": "password123", "role": "owner",
+	}); code != 400 {
+		t.Fatalf("不该允许建 owner，实际 %d", code)
+	}
+	// admin 不能建 admin
+	if code, _ := call(t, ts, "POST", "/api/users", adminTok, map[string]any{
+		"username": "管理员乙", "password": "password123", "role": "admin",
+	}); code != 403 {
+		t.Fatalf("admin 建 admin 应 403，实际 %d", code)
+	}
+	// admin 能建 user
+	if code, _ := call(t, ts, "POST", "/api/users", adminTok, map[string]any{
+		"username": "李老师", "password": "password123", "role": "user",
+	}); code != 200 {
+		t.Fatalf("admin 建 user 应成功，实际 %d", code)
+	}
+	// user 看不到用户列表
+	if code, _ := call(t, ts, "GET", "/api/users", userTok, nil); code != 403 {
+		t.Fatalf("user 访问用户列表应 403，实际 %d", code)
+	}
+
+	// admin 能重置 user 密码
+	if code, body := call(t, ts, "POST", "/api/users/password", adminTok, map[string]string{
+		"username": "张老师", "password": "resetpass1",
+	}); code != 200 {
+		t.Fatalf("admin 重置 user 密码失败: %d %v", code, body)
+	}
+	// 被重置的人立刻掉线
+	if code, _ := call(t, ts, "GET", "/api/board", userTok, nil); code != 401 {
+		t.Fatalf("重置密码后旧 token 应失效，实际 %d", code)
+	}
+	userTok = loginAs(t, ts, "张老师", "resetpass1")
+
+	// admin 不能重置 admin / owner 的密码
+	if code, _ := call(t, ts, "POST", "/api/users/password", adminTok, map[string]string{
+		"username": "admin", "password": "password123",
+	}); code != 403 {
+		t.Fatalf("admin 改 owner 密码应 403，实际 %d", code)
+	}
+	if code, _ := call(t, ts, "POST", "/api/users/password", adminTok, map[string]string{
+		"username": "管理员甲", "password": "password123",
+	}); code != 400 {
+		t.Fatalf("admin 改自己密码应提示走自助，实际 %d", code)
+	}
+
+	// owner 能重置 admin 的密码
+	if code, body := call(t, ts, "POST", "/api/users/password", ownerTok, map[string]string{
+		"username": "管理员甲", "password": "adminpass777",
+	}); code != 200 {
+		t.Fatalf("owner 重置 admin 密码失败: %d %v", code, body)
+	}
+	loginAs(t, ts, "管理员甲", "adminpass777")
+
+	// 删 owner 一律拒绝
+	if code, _ := call(t, ts, "POST", "/api/users/delete", ownerTok, map[string]string{
+		"username": "admin",
+	}); code != 400 {
+		t.Fatalf("删 owner 应 400，实际 %d", code)
+	}
+	// owner 能删 user
+	if code, _ := call(t, ts, "POST", "/api/users/delete", ownerTok, map[string]string{
+		"username": "张老师",
+	}); code != 200 {
+		t.Fatalf("owner 删 user 应 200，实际 %d", code)
+	}
+
+	// admin 删不了 admin，但能删 user
+	if code, _ := call(t, ts, "POST", "/api/users", ownerTok, map[string]any{
+		"username": "管理员乙", "password": "password123", "role": "admin",
+	}); code != 200 {
+		t.Fatalf("owner 建第二个 admin 失败: %d", code)
+	}
+	adminTok2 := loginAs(t, ts, "管理员甲", "adminpass777")
+	if code, _ := call(t, ts, "POST", "/api/users/delete", adminTok2, map[string]string{
+		"username": "管理员乙",
+	}); code != 403 {
+		t.Fatalf("admin 删 admin 应 403，实际 %d", code)
+	}
+	if code, _ := call(t, ts, "POST", "/api/users", adminTok2, map[string]any{
+		"username": "王老师", "password": "password123", "role": "user",
+	}); code != 200 {
+		t.Fatalf("admin 建 user 失败: %d", code)
+	}
+	if code, _ := call(t, ts, "POST", "/api/users/delete", adminTok2, map[string]string{
+		"username": "王老师",
+	}); code != 200 {
+		t.Fatalf("admin 删 user 应 200，实际 %d", code)
+	}
+}
+
+func TestChangePasswordRotatesSession(t *testing.T) {
+	_, ts := newTestAPI(t)
+	tok := loginAs(t, ts, "admin", testAdminPass)
+
+	code, body := call(t, ts, "POST", "/api/auth/password", tok, map[string]string{
+		"old_password": testAdminPass, "new_password": "newpass12345",
+	})
+	if code != 200 {
+		t.Fatalf("改密码失败: %d %v", code, body)
+	}
+	newTok, _ := body["token"].(string)
+	if newTok == "" || newTok == tok {
+		t.Fatalf("改完密码应该换一张新 token，实际 %q", newTok)
+	}
+	// 旧 token 立刻失效（别的设备会被踢下线）
+	if code, _ := call(t, ts, "GET", "/api/board", tok, nil); code != 401 {
+		t.Fatalf("旧 token 应失效，实际 %d", code)
+	}
+	if code, _ := call(t, ts, "GET", "/api/board", newTok, nil); code != 200 {
+		t.Fatalf("新 token 应可用，实际 %d", code)
+	}
+	// 旧密码登不进去，新密码可以
+	if code, _ := call(t, ts, "POST", "/api/auth/login", "", map[string]string{
+		"username": "admin", "password": testAdminPass,
+	}); code != 401 {
+		t.Fatalf("旧密码应该不能用，实际 %d", code)
+	}
+	loginAs(t, ts, "admin", "newpass12345")
+}
+
 func TestExportCSVIsScoped(t *testing.T) {
 	_, ts := newTestAPI(t)
 	adminTok := loginAs(t, ts, "admin", testAdminPass)

@@ -8,7 +8,7 @@
 <style>
 *{box-sizing:border-box;}
 body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','Noto Sans SC',sans-serif;background:#eef2f7;color:#1e293b;-webkit-font-smoothing:antialiased;}
-.wrap{max-width:860px;margin:0 auto;padding:22px 16px 40px;}
+.wrap{max-width:880px;margin:0 auto;padding:22px 16px 40px;}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;}
 .top h1{font-size:20px;font-weight:800;margin:0;}
 .top .sub{font-size:12.5px;color:#64748b;margin-top:3px;}
@@ -21,19 +21,21 @@ th,td{text-align:left;padding:10px 8px;border-bottom:1px solid #f1f5f9;vertical-
 th{color:#64748b;font-weight:600;font-size:12.5px;}
 tr:last-child td{border-bottom:none;}
 .tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;border:1px solid;}
+.tag.owner{background:#fef3c7;color:#92400e;border-color:#fde68a;}
 .tag.admin{background:#eff6ff;color:#1e40af;border-color:#dbeafe;}
 .tag.user{background:#f1f5f9;color:#475569;border-color:#e2e8f0;}
 .tag.warn{background:#fffbeb;color:#b45309;border-color:#fde68a;}
 .btn{border:none;border-radius:10px;padding:9px 14px;font-size:13.5px;font-weight:700;cursor:pointer;font-family:inherit;}
 .btn-p{background:linear-gradient(135deg,#1e40af,#3b82f6);color:#fff;}
 .btn-d{background:#fff;color:#b91c1c;border:1px solid #fecaca;}
+.btn-g2{background:#fff;color:#334155;border:1px solid #e2e8f0;margin-right:6px;}
+.btn-ghost{background:#eef2f7;color:#334155;}
 .btn:disabled{opacity:.55;cursor:not-allowed;}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
 @media(max-width:620px){.row{grid-template-columns:1fr;}}
 label{display:block;font-size:12.5px;font-weight:600;color:#334155;margin:0 0 6px;}
-input[type=text],input[type=password]{width:100%;padding:11px 13px;border:1.5px solid #e2e8f0;border-radius:11px;font-size:14.5px;font-family:inherit;}
-input:focus{outline:none;border-color:#93c5fd;}
-.chk{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13.5px;color:#334155;}
+input[type=text],input[type=password],select{width:100%;padding:11px 13px;border:1.5px solid #e2e8f0;border-radius:11px;font-size:14.5px;font-family:inherit;background:#fff;}
+input:focus,select:focus{outline:none;border-color:#93c5fd;}
 .msg{font-size:13px;margin-top:10px;min-height:18px;line-height:1.5;}
 .msg.ok{color:#15803d;}
 .msg.bad{color:#b91c1c;}
@@ -43,6 +45,13 @@ input:focus{outline:none;border-color:#93c5fd;}
 .brand-t{font-size:18px;font-weight:800;}
 .brand-s{font-size:11.5px;color:#dbeafe;margin-top:4px;}
 .login-card label{margin:14px 0 6px;}
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:20px;z-index:95;}
+.modal-card{background:#fff;border-radius:16px;padding:22px;max-width:400px;width:100%;box-shadow:0 24px 60px -20px rgba(15,23,42,.45);}
+.modal-card h3{margin:0 0 6px;font-size:17px;font-weight:800;}
+.modal-card p{margin:0;font-size:12.5px;color:#64748b;line-height:1.6;}
+.modal-card label{margin:14px 0 6px;}
+.modal-btns{display:flex;gap:10px;margin-top:16px;}
+.modal-btns .btn{flex:1;}
 </style>
 </head>
 <body>
@@ -53,7 +62,7 @@ input:focus{outline:none;border-color:#93c5fd;}
       <div class="brand-t">内径百分表实训课堂</div>
       <div class="brand-s">Dial Bore Gauge · 用户管理</div>
     </div>
-    <label for="lgUser">管理员用户名</label>
+    <label for="lgUser">用户名</label>
     <input id="lgUser" type="text" autocomplete="username" spellcheck="false">
     <label for="lgPass">密码</label>
     <input id="lgPass" type="password" autocomplete="current-password">
@@ -65,8 +74,8 @@ input:focus{outline:none;border-color:#93c5fd;}
 <div class="wrap" id="page" style="display:none;">
   <div class="top">
     <div>
-      <h1>用户管理</h1>
-      <div class="sub">新建老师账号后，每个老师有自己的看板和学生入口</div>
+      <h1 id="pageTitle">用户管理</h1>
+      <div class="sub" id="pageSub">每个老师自己的看板和学生入口</div>
     </div>
     <div style="text-align:right;">
       <a class="linkbtn" href="index.html">← 返回看板</a>
@@ -74,17 +83,17 @@ input:focus{outline:none;border-color:#93c5fd;}
     </div>
   </div>
 
-  <div class="card">
+  <div class="card" id="userListCard">
     <h2>账号列表</h2>
     <table>
-      <thead><tr><th>用户名</th><th>角色</th><th>创建时间</th><th style="width:90px;">操作</th></tr></thead>
+      <thead><tr><th>用户名</th><th>角色</th><th>创建时间</th><th style="width:170px;">操作</th></tr></thead>
       <tbody id="userRows"><tr><td colspan="4" class="mut">加载中…</td></tr></tbody>
     </table>
     <div class="msg" id="listMsg"></div>
   </div>
 
-  <div class="card">
-    <h2>新建老师账号</h2>
+  <div class="card" id="createCard">
+    <h2>新建账号</h2>
     <div class="row">
       <div>
         <label for="newUser">用户名（中英文/数字/下划线/连字符，2–20 字符）</label>
@@ -95,7 +104,10 @@ input:focus{outline:none;border-color:#93c5fd;}
         <input id="newPass" type="password" placeholder="让老师登录后自己改">
       </div>
     </div>
-    <div class="chk"><input type="checkbox" id="newAdmin"><label for="newAdmin" style="margin:0;">设为管理员（能管理用户）</label></div>
+    <div style="margin-top:12px;max-width:240px;">
+      <label for="newRole">角色</label>
+      <select id="newRole"></select>
+    </div>
     <button class="btn btn-p" style="margin-top:14px;" id="btnCreate">创建账号</button>
     <div class="msg" id="createMsg"></div>
   </div>
@@ -117,15 +129,44 @@ input:focus{outline:none;border-color:#93c5fd;}
   </div>
 </div>
 
+<div class="modal" id="resetModal">
+  <div class="modal-card">
+    <h3>重置密码</h3>
+    <p>账号：<b id="resetWho"></b><br>重置后他当前的登录会立刻失效，需要用新密码重新登录。</p>
+    <label for="resetPass">新密码（至少 8 位）</label>
+    <input id="resetPass" type="password" autocomplete="new-password">
+    <div class="msg" id="resetMsg"></div>
+    <div class="modal-btns">
+      <button class="btn btn-ghost" id="resetCancel">取消</button>
+      <button class="btn btn-p" id="resetOk">确定重置</button>
+    </div>
+  </div>
+</div>
+
 <script>
 var TOKEN_KEY = 'bore_session_token';
 var token = '';
-var ME = { username:'', is_admin:false, default_pass:false };
+var ME = { username:'', role:'', default_pass:false };
+var resetTarget = '';
 var API = ((window.__CONFIG__ && window.__CONFIG__.apiBase) || location.origin || '').replace(/\/+$/, '');
 function apiURL(p){ return API + p; }
 function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 function ts(ms){ var d = new Date(ms); function p(n){return ('0'+n).slice(-2);} return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes()); }
+function roleRank(r){ return r === 'owner' ? 3 : (r === 'admin' ? 2 : (r === 'user' ? 1 : 0)); }
+
+/* 谁能操作谁：owner 管 admin/user，admin 只管 user，自己走「修改我的密码」 */
+function canManage(u){
+  if(u.username === ME.username) return false;
+  if(ME.role === 'owner') return u.role !== 'owner';
+  if(ME.role === 'admin') return u.role === 'user';
+  return false;
+}
+function roleTag(r){
+  if(r === 'owner') return '<span class="tag owner">owner</span>';
+  if(r === 'admin') return '<span class="tag admin">admin</span>';
+  return '<span class="tag user">老师</span>';
+}
 
 function getToken(){ try{ return localStorage.getItem(TOKEN_KEY) || ''; }catch(e){ return ''; } }
 function setToken(t){
@@ -151,10 +192,37 @@ function showLogin(msg){
   $('lgErr').textContent = msg || '';
   setTimeout(function(){ $('lgUser').focus(); }, 60);
 }
-function showPage(){
+/* limited=true：普通老师，只能改自己的密码 */
+function showPage(limited){
   $('loginView').style.display = 'none';
   $('page').style.display = '';
+  if(limited){
+    $('userListCard').style.display = 'none';
+    $('createCard').style.display = 'none';
+    $('pageTitle').textContent = '我的账号';
+    $('pageSub').textContent = '当前账号不是管理员，这里只能修改自己的密码';
+    return;
+  }
+  $('userListCard').style.display = '';
+  $('createCard').style.display = '';
+  $('pageTitle').textContent = '用户管理';
+  $('pageSub').textContent = ME.role === 'owner'
+    ? 'owner 能管理所有账号；admin 只能管理普通老师'
+    : 'admin 能新建/删除普通老师、重置他们的密码';
+  fillRoleSelect();
   loadUsers();
+}
+
+function fillRoleSelect(){
+  var sel = $('newRole');
+  sel.innerHTML = '';
+  var opts = ME.role === 'owner' ? [['user','普通老师 user'],['admin','管理员 admin']]
+                                 : [['user','普通老师 user']];
+  opts.forEach(function(o){
+    var e = document.createElement('option');
+    e.value = o[0]; e.textContent = o[1];
+    sel.appendChild(e);
+  });
 }
 
 function doLogin(){
@@ -172,8 +240,7 @@ function doLogin(){
     setToken(res.body.token);
     ME = res.body;
     $('lgPass').value = '';
-    if(!ME.is_admin){ showLogin('这个账号不是管理员'); setToken(''); return; }
-    showPage();
+    showPage(roleRank(ME.role) < 2);
   }).catch(function(){
     $('lgBtn').disabled = false; $('lgBtn').textContent = '登录';
     $('lgErr').textContent = '连不上服务器';
@@ -191,17 +258,25 @@ function loadUsers(){
     if(!rows.length){ $('userRows').innerHTML = '<tr><td colspan="4" class="mut">还没有账号</td></tr>'; return; }
     var html = '';
     rows.forEach(function(u){
-      var role = u.is_admin ? '<span class="tag admin">管理员</span>' : '<span class="tag user">老师</span>';
+      var role = roleTag(u.role);
       if(u.default_pass) role += ' <span class="tag warn">默认密码</span>';
-      var canDel = (u.username !== ME.username);
-      html += '<tr><td><b>' + esc(u.username) + '</b></td><td>' + role + '</td><td class="mut">' + ts(u.created_at) + '</td>' +
-              '<td>' + (canDel
-                ? '<button class="btn btn-d" data-del="' + esc(u.username) + '">删除</button>'
-                : '<span class="mut">—</span>') + '</td></tr>';
+      var ops;
+      if(canManage(u)){
+        ops = '<button class="btn btn-g2" data-pwd="' + esc(u.username) + '">改密码</button>' +
+              '<button class="btn btn-d" data-del="' + esc(u.username) + '">删除</button>';
+      }else if(u.username === ME.username){
+        ops = '<span class="mut">你自己</span>';
+      }else{
+        ops = '<span class="mut">—</span>';
+      }
+      html += '<tr><td><b>' + esc(u.username) + '</b></td><td>' + role + '</td><td class="mut">' + ts(u.created_at) + '</td><td>' + ops + '</td></tr>';
     });
     $('userRows').innerHTML = html;
     Array.prototype.forEach.call($('userRows').querySelectorAll('button[data-del]'), function(b){
       b.onclick = function(){ removeUser(b.getAttribute('data-del')); };
+    });
+    Array.prototype.forEach.call($('userRows').querySelectorAll('button[data-pwd]'), function(b){
+      b.onclick = function(){ openReset(b.getAttribute('data-pwd')); };
     });
   }).catch(function(){ $('listMsg').textContent = '加载失败'; });
 }
@@ -220,21 +295,49 @@ function removeUser(name){
   }).catch(function(){ alert('删除失败'); });
 }
 
+function openReset(name){
+  resetTarget = name;
+  $('resetWho').textContent = name;
+  $('resetPass').value = '';
+  say('resetMsg', '');
+  $('resetModal').style.display = 'flex';
+  setTimeout(function(){ $('resetPass').focus(); }, 60);
+}
+function closeReset(){ $('resetModal').style.display = 'none'; }
+function submitReset(){
+  var p = $('resetPass').value;
+  if(p.length < 8){ say('resetMsg', '新密码至少 8 位', false); return; }
+  $('resetOk').disabled = true;
+  api('/api/users/password', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ username: resetTarget, password: p })
+  }).then(function(r){
+    return r.json().catch(function(){ return {}; }).then(function(j){ return { status:r.status, body:j }; });
+  }).then(function(res){
+    $('resetOk').disabled = false;
+    if(res.status !== 200){ say('resetMsg', res.body.msg || '重置失败', false); return; }
+    say('resetMsg', '已重置，对方已下线', true);
+    setTimeout(closeReset, 900);
+    loadUsers();
+  }).catch(function(){ $('resetOk').disabled = false; say('resetMsg', '重置失败', false); });
+}
+
 function createUser(){
   var name = $('newUser').value.trim();
   var pass = $('newPass').value;
+  var role = $('newRole').value || 'user';
   if(!name || !pass){ say('createMsg', '用户名和密码都要填', false); return; }
   $('btnCreate').disabled = true;
   api('/api/users', {
     method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({ username:name, password:pass, is_admin:$('newAdmin').checked })
+    body: JSON.stringify({ username:name, password:pass, role:role })
   }).then(function(r){
     return r.json().catch(function(){ return {}; }).then(function(j){ return { status:r.status, body:j }; });
   }).then(function(res){
     $('btnCreate').disabled = false;
     if(res.status !== 200){ say('createMsg', res.body.msg || '创建失败', false); return; }
     say('createMsg', '已创建 ' + name, true);
-    $('newUser').value = ''; $('newPass').value = ''; $('newAdmin').checked = false;
+    $('newUser').value = ''; $('newPass').value = '';
     loadUsers();
   }).catch(function(){ $('btnCreate').disabled = false; say('createMsg', '创建失败', false); });
 }
@@ -252,7 +355,8 @@ function changePassword(){
   }).then(function(res){
     $('btnPwd').disabled = false;
     if(res.status !== 200){ say('pwdMsg', res.body.msg || '修改失败', false); return; }
-    say('pwdMsg', '密码已修改', true);
+    if(res.body.token) setToken(res.body.token);
+    say('pwdMsg', '密码已修改，其他设备上的登录已失效', true);
     $('oldPass').value = ''; $('newPass2').value = '';
   }).catch(function(){ $('btnPwd').disabled = false; say('pwdMsg', '修改失败', false); });
 }
@@ -261,6 +365,10 @@ $('lgBtn').onclick = doLogin;
 $('lgPass').addEventListener('keydown', function(e){ if(e.key === 'Enter') doLogin(); });
 $('btnCreate').onclick = createUser;
 $('btnPwd').onclick = changePassword;
+$('resetCancel').onclick = closeReset;
+$('resetOk').onclick = submitReset;
+$('resetPass').addEventListener('keydown', function(e){ if(e.key === 'Enter') submitReset(); });
+$('resetModal').addEventListener('click', function(e){ if(e.target === $('resetModal')) closeReset(); });
 $('btnLogout').onclick = function(){
   if(token) api('/api/auth/logout', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' }).catch(function(){});
   setToken('');
@@ -276,8 +384,7 @@ $('btnLogout').onclick = function(){
   }).then(function(d){
     if(!d) return;
     ME = d;
-    if(!ME.is_admin){ showLogin('这个账号不是管理员'); return; }
-    showPage();
+    showPage(roleRank(ME.role) < 2);
   }).catch(function(){ showLogin('连不上服务器'); });
 })();
 </script>

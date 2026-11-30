@@ -21,12 +21,22 @@
 
 ## 账号体系
 
-- 首次启动自动创建管理员 `admin`，初始密码由环境变量 `ADMIN_PASSWORD` 决定，代码里的默认值见 `main.go` 顶部的 `defaultAdminPass`。**部署后第一件事就是登录改掉它。**
-- 管理员在 `admin.html` 里：看账号列表、新建老师、删除老师、改自己的密码。
-- 每个账号 = 一个老师 = 一个独立房间：学生、成绩、课堂动态、导出、清空全部按账号隔离，互不可见。
-- 删掉一个老师会同时删掉他的房间数据，并立刻踢掉他的登录态。
+三级角色，权限逐级收窄：
+
+| 角色 | 能干什么 |
+|---|---|
+| `owner` | 超级管理员。改任何人的密码、建/删 admin 与 user、管理自己的密码。**不能被删除**，也不允许新建第二个 owner |
+| `admin` | 管理员。建/删 **user**、重置 user 的密码；看不到也动不了 admin 和 owner |
+| `user` | 普通老师。只能改自己的密码，看自己的看板 |
+
+- 首次启动自动创建 owner 账号 `admin`，初始密码由 `ADMIN_PASSWORD` 决定，代码里的默认值见 `main.go` 顶部的 `defaultAdminPass`。**部署后第一件事就是登录改掉它。**
+- 后台是 `admin.html`：账号列表、建号、删除、重置他人密码、改自己的密码。`owner` 和 `admin` 都能进，界面按角色显示可操作项。
+- 每个账号 = 一个老师 = 一个独立房间：学生、成绩、课堂动态、导出、清空全部按账号隔离。
+- 删账号会连带删掉他的房间数据，并立刻踢掉他的登录；重置密码同样会把他踢下线。
 - 登录态是 12 小时滑动过期的 Bearer token，存在内存里 —— **服务重启后所有人要重新登录**，学生数据不受影响。
 - 密码用 PBKDF2-HMAC-SHA256（12 万次迭代、随机盐）存储，不引入任何第三方库。
+
+> owner 账号不允许删除，也不能通过接口新建第二个。要换 owner 只能直接改 `data.json` 里的 `role` 字段后重启。
 
 ## 学生入口
 
@@ -104,9 +114,10 @@ frontend/
 | GET | `/api/auth/me` | Bearer | 校验会话 |
 | POST | `/api/auth/logout` | Bearer | 注销当前 token |
 | POST | `/api/auth/password` | Bearer | `{old_password,new_password}` |
-| GET | `/api/users` | Bearer+admin | 账号列表（不含哈希） |
-| POST | `/api/users` | Bearer+admin | `{username,password,is_admin}` |
-| POST | `/api/users/delete` | Bearer+admin | `{username}`，不能删自己、不能删最后一个管理员 |
+| GET | `/api/users` | Bearer+owner/admin | 账号列表（不含哈希） |
+| POST | `/api/users` | Bearer+owner/admin | `{username,password,role}`；owner 可建 admin/user，admin 只能建 user |
+| POST | `/api/users/delete` | Bearer+owner/admin | `{username}`；不能删自己、不能删 owner，admin 只能删 user |
+| POST | `/api/users/password` | Bearer+owner/admin | `{username,password}` 重置他人密码，目标会被踢下线 |
 | GET | `/api/board` | Bearer | 只看自己的房间 |
 | GET | `/api/export.csv` | Bearer | 只导自己的房间，带 UTF-8 BOM |
 | POST | `/api/reset` | Bearer | 只清自己的房间 |
@@ -115,15 +126,15 @@ frontend/
 | GET | `/api/ping` | 无 | 连通性探测 |
 | GET | `/healthz` | 无 | 容器健康检查 |
 
-错误码：`unauthorized` 401 / `bad_credentials` 401 / `forbidden` 403 / `unknown_teacher` 404 / `unknown_sid` 404 / `conflict` 409 / `rate_limited` 429 / `storage` 500。
+错误码：`unauthorized` 401 / `bad_credentials` 401 / `forbidden` 403 / `unknown_teacher` 404 / `unknown_sid` 404 / `conflict` 409 / `rate_limited` 429 / `storage` 500 / `cannot_delete_owner` 400 / `cannot_delete_self` 400。
 
 登录失败按用户名限流：5 分钟内错 10 次返回 429。
 
 ## 数据
 
-- 全部状态在 `DATA_FILE`，单文件 JSON（`version: 2` = 账号表 + 房间表），写入走「临时文件 + rename」原子替换，每次覆盖前留一份 `.bak`。
+- 全部状态在 `DATA_FILE`，单文件 JSON（`version: 3` = 三级角色的账号表 + 房间表），写入走「临时文件 + rename」原子替换，每次覆盖前留一份 `.bak`。
 - 文件损坏时**服务拒绝启动并报错**，不会静默清空。
-- 从旧版（扁平学生表）升级会自动迁移：整张学生表归到 `admin` 房间。
+- 自动迁移：v1（扁平学生表）→ 学生归到 `admin` 房间；v2（`is_admin` 两档）→ 原管理员升成 `owner`，其余变 `user`。
 - 换班上课：老师点「清空本堂课数据」，只清自己房间。学生端会提示重新签到，本机进度保留并自动补传。
 - 备份：`docker run --rm -v bore-gauge-class_class-data:/d -v $PWD:/b alpine cp /d/data.json /b/`
 

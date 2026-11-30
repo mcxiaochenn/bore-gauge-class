@@ -34,6 +34,20 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
 .pwd-warn{background:#fffbeb;border:1px solid #fde68a;color:#b45309;border-radius:12px;padding:8px 11px;font-size:12px;line-height:1.5;}
 .pwd-warn a{color:#b45309;font-weight:700;}
 
+/* ---------- 弹层 ---------- */
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:20px;z-index:95;}
+.modal-card{background:#fff;border-radius:16px;padding:22px;max-width:400px;width:100%;box-shadow:0 24px 60px -20px rgba(15,23,42,.45);}
+.modal-card h3{margin:0 0 6px;font-size:17px;font-weight:800;}
+.modal-card .mut{font-size:12.5px;color:#64748b;}
+.modal-card label{display:block;font-size:12.5px;font-weight:600;color:#334155;margin:12px 0 6px;}
+.modal-card input{width:100%;padding:11px 13px;border:1.5px solid #e2e8f0;border-radius:11px;font-size:14.5px;font-family:inherit;}
+.modal-card input:focus{outline:none;border-color:#93c5fd;}
+.modal-btns{display:flex;gap:10px;margin-top:16px;}
+.modal-btns .btn{flex:1;}
+.modal-msg{font-size:12.5px;margin-top:10px;min-height:18px;line-height:1.5;}
+.modal-msg.ok{color:#15803d;}
+.modal-msg.bad{color:#b91c1c;}
+
 .qrcard{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:14px;text-align:center;}
 .qr-title{font-size:14px;font-weight:800;color:#1e293b;}
 .qr-sub{font-size:11.5px;color:#64748b;margin-top:2px;}
@@ -144,6 +158,7 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
       <div class="acct-name" id="acctName">—</div>
       <div class="acct-ops">
         <a class="acct-a" id="adminLink" href="admin.html" style="display:none;">用户管理</a>
+        <button class="acct-a" id="btnPwd">改密码</button>
         <button class="acct-a" id="btnLogout">退出</button>
       </div>
     </div>
@@ -200,6 +215,24 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
 
 </div>
 
+<div class="modal" id="pwdModal">
+  <div class="modal-card">
+    <h3>修改密码</h3>
+    <p class="mut">账号：<b id="pwdWho"></b></p>
+    <label for="pwdOld">当前密码</label>
+    <input id="pwdOld" type="password" autocomplete="current-password">
+    <label for="pwdNew">新密码（至少 8 位）</label>
+    <input id="pwdNew" type="password" autocomplete="new-password">
+    <label for="pwdNew2">再输一次</label>
+    <input id="pwdNew2" type="password" autocomplete="new-password">
+    <div class="modal-msg" id="pwdMsg"></div>
+    <div class="modal-btns">
+      <button class="btn btn-g" id="pwdCancel">取消</button>
+      <button class="btn btn-p" id="pwdOk">确定修改</button>
+    </div>
+  </div>
+</div>
+
 <script>
 var REASON_LABEL = {
   dir:'方向判反', nodial:'没读指针偏移', onlydev:'把偏差当尺寸',
@@ -210,7 +243,10 @@ var prevSids = null;
 var qrDone = false;
 var boardTimer = null;
 var token = '';
-var ME = { username:'', is_admin:false, default_pass:false };
+var ME = { username:'', role:'', default_pass:false };
+
+/* 角色：owner（超级管理员）> admin（管普通老师）> user（普通老师） */
+function roleRank(r){ return r === 'owner' ? 3 : (r === 'admin' ? 2 : (r === 'user' ? 1 : 0)); }
 
 /* ---------------- API 地址 ---------------- */
 /* 页面在静态托管上，后端在另一台服务器，所有接口都要带上前缀。 */
@@ -255,8 +291,8 @@ function startBoard(){
   $('app').style.display = '';
   $('acctName').textContent = ME.username;
   $('acctName').title = ME.username;
-  $('adminLink').style.display = ME.is_admin ? '' : 'none';
-  $('pwdWarn').style.display = (ME.default_pass && ME.is_admin) ? 'block' : 'none';
+  $('adminLink').style.display = roleRank(ME.role) >= 2 ? '' : 'none';
+  $('pwdWarn').style.display = ME.default_pass ? 'block' : 'none';
   qrDone = false;
   prevSids = null;
   if(boardTimer) clearInterval(boardTimer);
@@ -302,15 +338,57 @@ function doLogin(){
 function doLogout(){
   if(token) api('/api/auth/logout', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' }).catch(function(){});
   setToken('');
-  ME = { username:'', is_admin:false, default_pass:false };
+  ME = { username:'', role:'', default_pass:false };
   $('lgPass').value = '';
   showLogin('');
 }
 
 function handleExpired(){
   setToken('');
-  ME = { username:'', is_admin:false, default_pass:false };
+  ME = { username:'', role:'', default_pass:false };
   showLogin('登录已过期，请重新登录');
+}
+
+/* ---------------- 改密码 ---------------- */
+function pwdSay(text, ok){
+  $('pwdMsg').textContent = text || '';
+  $('pwdMsg').className = 'modal-msg ' + (ok ? 'ok' : 'bad');
+}
+function openPwd(){
+  $('pwdWho').textContent = ME.username;
+  $('pwdOld').value = '';
+  $('pwdNew').value = '';
+  $('pwdNew2').value = '';
+  pwdSay('');
+  $('pwdModal').style.display = 'flex';
+  setTimeout(function(){ $('pwdOld').focus(); }, 60);
+}
+function closePwd(){ $('pwdModal').style.display = 'none'; }
+function submitPwd(){
+  var o = $('pwdOld').value, n = $('pwdNew').value, n2 = $('pwdNew2').value;
+  if(!o || !n){ pwdSay('三个框都要填', false); return; }
+  if(n.length < 8){ pwdSay('新密码至少 8 位', false); return; }
+  if(n !== n2){ pwdSay('两次输入的新密码不一样', false); return; }
+  if(n === o){ pwdSay('新密码不能和当前密码一样', false); return; }
+  $('pwdOk').disabled = true;
+  api('/api/auth/password', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ old_password:o, new_password:n })
+  }).then(function(r){
+    return r.json().catch(function(){ return {}; }).then(function(j){ return { status:r.status, body:j }; });
+  }).then(function(res){
+    $('pwdOk').disabled = false;
+    if(res.status !== 200){ pwdSay(res.body.msg || '修改失败', false); return; }
+    if(res.body.token) setToken(res.body.token);
+    ME.default_pass = false;
+    $('pwdWarn').style.display = 'none';
+    pwdSay('已修改，其他设备上的登录已失效', true);
+    setTimeout(closePwd, 1400);
+  }).catch(function(){
+    $('pwdOk').disabled = false;
+    pwdSay('修改失败，检查一下网络', false);
+  });
 }
 
 function verifySession(){
@@ -524,6 +602,11 @@ $('lgBtn').onclick = doLogin;
 $('lgPass').addEventListener('keydown', function(e){ if(e.key === 'Enter') doLogin(); });
 $('lgUser').addEventListener('keydown', function(e){ if(e.key === 'Enter') $('lgPass').focus(); });
 $('btnLogout').onclick = doLogout;
+$('btnPwd').onclick = openPwd;
+$('pwdCancel').onclick = closePwd;
+$('pwdOk').onclick = submitPwd;
+$('pwdNew2').addEventListener('keydown', function(e){ if(e.key === 'Enter') submitPwd(); });
+$('pwdModal').addEventListener('click', function(e){ if(e.target === $('pwdModal')) closePwd(); });
 
 setInterval(function(){
   var d = new Date();

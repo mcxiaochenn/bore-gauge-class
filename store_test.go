@@ -68,7 +68,7 @@ func TestMigrationFromV1(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var f fileV2
+	var f fileData
 	if err := json.Unmarshal(buf, &f); err != nil {
 		t.Fatal(err)
 	}
@@ -80,13 +80,39 @@ func TestMigrationFromV1(t *testing.T) {
 	}
 }
 
+// v2（is_admin 两档）要升级成 v3 的三级角色，原管理员变 owner。
+func TestMigrationFromV2(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "data.json")
+	v2 := `{
+	  "version": 2,
+	  "users": {
+	    "admin": {"username":"admin","pass":"pbkdf2-sha256$1$a$b","is_admin":true,"created_at":1,"pass_changed_at":1,"default_pass":true},
+	    "t1":    {"username":"t1","pass":"pbkdf2-sha256$1$a$b","is_admin":false,"created_at":2,"pass_changed_at":2}
+	  },
+	  "rooms": {"admin": {"students": {}, "events": []}}
+	}`
+	if err := os.WriteFile(path, []byte(v2), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st, err := NewStore(path)
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	if u, ok := st.User("admin"); !ok || u.Role != RoleOwner {
+		t.Fatalf("原管理员应升级成 owner，实际 %+v", u)
+	}
+	if u, ok := st.User("t1"); !ok || u.Role != RoleUser {
+		t.Fatalf("普通老师应保持 user，实际 %+v", u)
+	}
+}
+
 // 两个老师的房间必须完全隔离。
 func TestRoomIsolation(t *testing.T) {
 	st, _ := tempStore(t)
 	if _, err := st.SeedAdmin("admin", mustHash(t, "adminpass123")); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.CreateUser("t1", mustHash(t, "teacher12345"), false); err != nil {
+	if err := st.CreateUser("t1", mustHash(t, "teacher12345"), RoleUser); err != nil {
 		t.Fatal(err)
 	}
 
@@ -135,22 +161,26 @@ func TestUserGuards(t *testing.T) {
 	if _, err := st.SeedAdmin("admin", mustHash(t, "adminpass123")); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.CreateUser("t1", mustHash(t, "teacher12345"), false); err != nil {
+	if u, ok := st.User("admin"); !ok || u.Role != RoleOwner {
+		t.Fatalf("种子账号应该是 owner，实际 %+v", u)
+	}
+	if err := st.CreateUser("t1", mustHash(t, "teacher12345"), RoleUser); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.CreateUser("t1", mustHash(t, "teacher12345"), false); !errors.Is(err, ErrUserExists) {
+	if err := st.CreateUser("t1", mustHash(t, "teacher12345"), RoleUser); !errors.Is(err, ErrUserExists) {
 		t.Fatalf("重复建号应报 ErrUserExists，实际 %v", err)
 	}
-	if err := st.DeleteUser("admin", "admin"); !errors.Is(err, ErrDeleteSelf) {
-		t.Fatalf("删自己应报 ErrDeleteSelf，实际 %v", err)
+	// owner 不允许删除
+	if err := st.DeleteUser("admin"); !errors.Is(err, ErrCannotDeleteOwner) {
+		t.Fatalf("删 owner 应被拒绝，实际 %v", err)
 	}
-	if err := st.DeleteUser("admin", "t1"); err != nil {
+	if err := st.DeleteUser("t1"); err != nil {
 		t.Fatalf("删 t1 失败: %v", err)
 	}
 	if _, ok := st.User("t1"); ok {
 		t.Fatal("t1 删完还在")
 	}
-	if err := st.DeleteUser("t1", "admin"); !errors.Is(err, ErrLastAdmin) {
-		t.Fatalf("删除最后一个管理员应被拒绝，实际 %v", err)
+	if err := st.DeleteUser("nobody"); !errors.Is(err, ErrUserNotFound) {
+		t.Fatalf("删不存在的账号应报 ErrUserNotFound，实际 %v", err)
 	}
 }
