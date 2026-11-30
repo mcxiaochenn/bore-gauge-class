@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"io/fs"
 	"log"
 	"net/http"
 	"strings"
@@ -14,21 +13,19 @@ import (
 
 const maxBodyBytes = 64 << 10
 
-// Server 承载路由、鉴权与内置静态资源。
+// Server 是纯 API 服务：页面由静态托管（EdgeOne / CDN）提供，
+// 这里只负责跨域、鉴权和数据。
 type Server struct {
-	store      *Store
-	token      string // 课堂口令：教师端接口需要，学生端不需要
-	publicBase string // 可选，显式配置的公网地址；为空表示用浏览器地址
-	web        fs.FS
-	static     fs.FS
+	store    *Store
+	token    string   // 课堂口令：教师端接口需要，学生端不需要
+	corsAll  bool     // 允许任意来源
+	corsList []string // 白名单来源
 }
 
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("GET /", s.handlePage)
-	mux.Handle("GET /static/", http.StripPrefix("/static/", s.staticHandler()))
-
+	mux.HandleFunc("GET /", s.handleIndex)
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 	mux.HandleFunc("GET /api/ping", s.handlePing)
 
@@ -39,37 +36,73 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/export.csv", s.handleExport)
 	mux.HandleFunc("POST /api/reset", s.handleReset)
 
-	return mux
+	return s.withCORS(mux)
 }
 
-func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
-	switch r.URL.Path {
-	case "/", "/teacher", "/teacher.html":
-		s.serveFile(w, "teacher.html")
-	case "/student", "/student.html":
-		s.serveFile(w, "student.html")
-	default:
-		http.NotFound(w, r)
+// withCORS 处理跨域：前端在 EdgeOne，后端在另一台服务器，属于跨域请求。
+// 不用 Cookie，口令走 X-Class-Token 请求头，所以默认允许 *。
+func (s *Server) withCORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		if origin != "" && s.originAllowed(origin) {
+			if s.corsAll || origin == "null" {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+			} else {
+				w.Header().Set("Access-Control-Allow-Origin", origin)
+				w.Header().Add("Vary", "Origin")
+			}
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Class-Token")
+			w.Header().Set("Access-Control-Max-Age", "86400")
+		}
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) originAllowed(origin string) bool {
+	if s.corsAll || origin == "null" {
+		return true
 	}
+	o := strings.ToLower(strings.TrimRight(origin, "/"))
+	for _, v := range s.corsList {
+		if v == o {
+			return true
+		}
+	}
+	return false
 }
 
-func (s *Server) serveFile(w http.ResponseWriter, name string) {
-	buf, err := fs.ReadFile(s.web, name)
-	if err != nil {
-		http.Error(w, "template missing", http.StatusInternalServerError)
+func parseOrigins(v string) (list []string, all bool) {
+	v = strings.TrimSpace(v)
+	if v == "" || v == "*" {
+		return nil, true
+	}
+	for _, p := range strings.Split(v, ",") {
+		p = strings.ToLower(strings.TrimRight(strings.TrimSpace(p), "/"))
+		if p != "" {
+			list = append(list, p)
+		}
+	}
+	if len(list) == 0 {
+		return nil, true
+	}
+	return list, false
+}
+
+func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(buf)
-}
-
-func (s *Server) staticHandler() http.Handler {
-	fileServer := http.FileServerFS(s.static)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "public, max-age=86400")
-		fileServer.ServeHTTP(w, r)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"service": "bore-gauge-class",
+		"msg":     "这是 API 服务，页面在前端静态托管（frontend/）。",
+		"ts":      nowMS(),
 	})
 }
 
@@ -82,7 +115,8 @@ func (s *Server) handlePing(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "ts": nowMS()})
 }
 
-// isTeacher 校验课堂口令，支持请求头或 ?k= 查询参数（导出 CSV 走浏览器下载，带不了请求头）。
+// isTeacher 校验课堂口令，支持请求头或 ?k= 查询参数
+// （导出 CSV 走浏览器直接下载，带不了自定义请求头）。
 func (s *Server) isTeacher(r *http.Request) bool {
 	got := r.Header.Get("X-Class-Token")
 	if got == "" {
@@ -93,10 +127,10 @@ func (s *Server) isTeacher(r *http.Request) bool {
 
 func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
 	if !s.isTeacher(r) {
-		writeErr(w, http.StatusUnauthorized, "unauthorized", "需要课堂口令：请用启动终端里打印的教师端地址打开")
+		writeErr(w, http.StatusUnauthorized, "unauthorized", "需要课堂口令")
 		return
 	}
-	writeJSON(w, http.StatusOK, s.store.Board(s.publicBase))
+	writeJSON(w, http.StatusOK, s.store.Board())
 }
 
 func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
@@ -203,7 +237,7 @@ func writeErr(w http.ResponseWriter, code int, kind, msg string) {
 	writeJSON(w, code, map[string]any{"ok": false, "error": kind, "msg": msg})
 }
 
-// clip 去掉首尾空白并按字符截断，防止有人提交超长姓名把看板撑坏。
+// clip 去掉首尾空白并按字符截断，防止超长姓名把看板撑坏。
 func clip(s string, n int) string {
 	s = strings.TrimSpace(s)
 	r := []rune(s)

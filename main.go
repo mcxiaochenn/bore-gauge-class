@@ -2,10 +2,8 @@ package main
 
 import (
 	"context"
-	"embed"
 	"errors"
 	"flag"
-	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -14,9 +12,6 @@ import (
 	"syscall"
 	"time"
 )
-
-//go:embed web
-var webFS embed.FS
 
 func main() {
 	log.SetFlags(log.Ltime)
@@ -32,23 +27,14 @@ func main() {
 	if token == "" {
 		token = randToken(6)
 	}
-	publicBase := strings.TrimRight(strings.TrimSpace(os.Getenv("PUBLIC_BASE_URL")), "/")
-
-	web, err := fs.Sub(webFS, "web")
-	if err != nil {
-		log.Fatalf("打包资源损坏: %v", err)
-	}
-	static, err := fs.Sub(webFS, "web/static")
-	if err != nil {
-		log.Fatalf("打包资源损坏: %v", err)
-	}
 
 	store, err := NewStore(*data)
 	if err != nil {
 		log.Fatalf("读取数据文件失败: %v", err)
 	}
 
-	srv := &Server{store: store, token: token, publicBase: publicBase, web: web, static: static}
+	srv := &Server{store: store, token: token}
+	srv.corsList, srv.corsAll = parseOrigins(os.Getenv("CORS_ORIGINS"))
 
 	httpSrv := &http.Server{
 		Addr:              *addr,
@@ -59,7 +45,7 @@ func main() {
 		IdleTimeout:       60 * time.Second,
 	}
 
-	banner(*addr, *data, token, publicBase)
+	banner(*addr, *data, token, os.Getenv("CORS_ORIGINS"))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -85,27 +71,22 @@ func main() {
 	log.Print("已停止")
 }
 
-func banner(addr, data, token, publicBase string) {
-	host := publicBase
-	if host == "" {
-		if strings.HasPrefix(addr, ":") {
-			host = "http://<服务器地址>" + addr
-		} else {
-			host = "http://" + addr
-		}
+func banner(addr, data, token, cors string) {
+	host := "http://<服务器地址>" + addr
+	if !strings.HasPrefix(addr, ":") {
+		host = "http://" + addr
+	}
+	corsDesc := cors
+	if corsDesc == "" || corsDesc == "*" {
+		corsDesc = "*（允许任意来源；鉴权靠课堂口令，不靠 Cookie）"
 	}
 
-	log.Printf("内径百分表实训 · 课堂系统（Go 版）")
+	log.Printf("内径百分表实训 · 课堂 API")
 	log.Printf("监听地址   %s", addr)
 	log.Printf("数据文件   %s", data)
-	log.Printf("教师端     %s/?k=%s", host, token)
-	log.Printf("学生端     %s/student", host)
-	log.Printf("课堂口令   %s   （教师端用；学生端不需要）", token)
-	if publicBase != "" {
-		log.Printf("公网地址   已配置 PUBLIC_BASE_URL=%s，二维码固定指向它", publicBase)
-	} else {
-		log.Printf("公网地址   未配置 PUBLIC_BASE_URL，二维码按浏览器当前地址生成")
-	}
+	log.Printf("访问地址   %s", host)
+	log.Printf("课堂口令   %s   （教师端接口用；学生端不需要）", token)
+	log.Printf("CORS       %s", corsDesc)
 }
 
 func env(key, def string) string {

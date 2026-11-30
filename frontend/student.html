@@ -76,6 +76,7 @@ table.tb th{color:#64748b;font-weight:600;}
 </head>
 <body>
 <div id="app"></div>
+<script src="config.js"></script>
 <script>
 /* ==================== 全局状态 ==================== */
 var app = document.getElementById('app');
@@ -112,6 +113,10 @@ function logout(){
 function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 
 /* ==================== 课堂连接（扫码签到 + 成绩上报） ==================== */
+/* 页面在静态托管上，后端在另一台服务器，接口都要带前缀 */
+var API = ((window.__CONFIG__ && window.__CONFIG__.apiBase) || location.origin || '').replace(/\/+$/, '');
+function apiURL(path){ return API + path; }
+
 var NET = {
   on: (location.protocol === 'http:' || location.protocol === 'https:'),
   sid: null,
@@ -121,7 +126,7 @@ try{ NET.sid = localStorage.getItem('bore_sid') || null; }catch(e){}
 
 function apiPost(path, data, cb){
   if(!NET.on){ if(cb) cb({ ok:false, off:true }); return; }
-  fetch(path, {
+  fetch(apiURL(path), {
     method:'POST',
     headers:{ 'Content-Type':'application/json' },
     body: JSON.stringify(data || {})
@@ -178,7 +183,7 @@ function refreshNetHint(){
 }
 function probeServer(){
   if(!NET.on) { refreshNetHint(); return; }
-  fetch('/api/ping', { cache:'no-store' })
+  fetch(apiURL('/api/ping'), { cache:'no-store' })
     .then(function(r){ return r.json(); })
     .then(function(){ NET.ok = true; refreshNetHint(); })
     .catch(function(){ NET.ok = false; refreshNetHint(); });

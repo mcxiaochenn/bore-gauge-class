@@ -4,7 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>内径百分表实训 · 教师端看板</title>
-<script src="/static/qrcode.js"></script>
+<script src="config.js"></script>
+<script src="static/qrcode.js"></script>
 <style>
 *{box-sizing:border-box;}
 html,body{height:100%;}
@@ -185,6 +186,11 @@ var prevSids = null;
 var qrDone = false;
 var token = readToken();
 
+/* ---------------- API 地址 ---------------- */
+/* 页面在静态托管上，后端在另一台服务器，所有接口都要带上前缀。 */
+var API = ((window.__CONFIG__ && window.__CONFIG__.apiBase) || location.origin || '').replace(/\/+$/, '');
+function apiURL(path){ return API + path; }
+
 function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 function pad(n){ return ('0'+n).slice(-2); }
@@ -228,18 +234,17 @@ function api(url, opts){
   var h = opts.headers || {};
   h['X-Class-Token'] = token;
   opts.headers = h;
-  return fetch(url, opts);
+  return fetch(apiURL(url), opts);
 }
 
 /* ---------------- 二维码 ---------------- */
-/* 二维码永远指向「老师当前打开的这个地址 + /student」：
-   用域名打开就是域名，用 IP 打开就是 IP，反代/HTTPS 全都自动对。
-   只有显式配置了 PUBLIC_BASE_URL 时才用那个地址覆盖。 */
+/* 二维码指向学生页面所在的静态地址（就是老师现在打开的这个站），
+   用域名打开就是域名，用 CDN 预览地址打开就是那个地址，跟 API 在哪无关。 */
 function getStudentURL(){
-  if(window.__BOARD_BASE__ && window.__BOARD_BASE__.indexOf('http') === 0){
-    return window.__BOARD_BASE__.replace(/\/+$/,'') + '/student';
+  if(location.protocol === 'file:' || !location.origin || location.origin === 'null'){
+    return '';
   }
-  return location.origin + '/student';
+  return location.origin + '/student.html';
 }
 function drawQR(text){
   var box = $('qrbox');
@@ -261,34 +266,43 @@ function drawQR(text){
 
 /* ---------------- 渲染 ---------------- */
 function render(d){
-  $('sCount').textContent = d.count;
-  $('sOnline').textContent = d.online;
-  $('kFinish').textContent = d.finished;
-  $('kAnswer').textContent = d.total_answers;
-  $('kRate').textContent = d.avg_rate + '%';
+  d = d || {};
+  var students = d.students || [];
+  $('sCount').textContent = d.count || 0;
+  $('sOnline').textContent = d.online || 0;
+  $('kFinish').textContent = d.finished || 0;
+  $('kAnswer').textContent = d.total_answers || 0;
+  $('kRate').textContent = (d.avg_rate || 0) + '%';
 
-  var n = d.students.length;
+  var n = students.length;
   var sc = 0, zc = 0;
-  d.students.forEach(function(s){ if(s.progress.struct) sc++; if(s.progress.zero) zc++; });
+  students.forEach(function(s){ if(s.progress.struct) sc++; if(s.progress.zero) zc++; });
   $('kStruct').textContent = (n ? Math.round(sc/n*100) : 0) + '%';
   $('kZero').textContent = (n ? Math.round(zc/n*100) : 0) + '%';
 
   /* 二维码 */
-  if(d.base_url && d.base_url.indexOf('http') === 0){ window.__BOARD_BASE__ = d.base_url; }
   var stuURL = getStudentURL();
-  var curURL = $('qrurl').getAttribute('data-url') || '';
-  if(!qrDone || curURL !== stuURL){
-    $('qrurl').textContent = stuURL;
-    $('qrurl').setAttribute('data-url', stuURL);
-    drawQR(stuURL);
-    qrDone = true;
-  }
   var warn = $('qrWarn');
-  if(/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(stuURL)){
+  if(!stuURL){
     warn.style.display = 'block';
-    warn.innerHTML = '⚠ 当前用的是本机地址，学生手机扫不开。<br>请换成域名或局域网 IP 打开这个页面（或给服务端设置 PUBLIC_BASE_URL）。';
+    warn.innerHTML = '⚠ 当前是 file:// 打开的本地文件，生成不了二维码。<br>部署到 EdgeOne 后用域名打开即可；本地调试可以起个静态服务器。';
+    $('qrurl').textContent = '—';
+    $('qrbox').innerHTML = '<div class="empty" style="padding:24px 12px;color:#94a3b8;font-size:13px;">需要 http(s) 地址才能生成二维码</div>';
+    qrDone = false;
   }else{
-    warn.style.display = 'none';
+    var curURL = $('qrurl').getAttribute('data-url') || '';
+    if(!qrDone || curURL !== stuURL){
+      $('qrurl').textContent = stuURL;
+      $('qrurl').setAttribute('data-url', stuURL);
+      drawQR(stuURL);
+      qrDone = true;
+    }
+    if(/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(stuURL)){
+      warn.style.display = 'block';
+      warn.innerHTML = '⚠ 当前是 localhost，学生手机扫不开。<br>部署到 EdgeOne 后用域名打开这个页面，二维码会自动变成域名。';
+    }else{
+      warn.style.display = 'none';
+    }
   }
 
   /* 签到墙 */
@@ -298,7 +312,7 @@ function render(d){
     wall.innerHTML = '<div class="empty">还没有学生签到，把二维码投到大屏上让学生扫码。</div>';
   }else{
     var html = '';
-    d.students.forEach(function(s){
+    students.forEach(function(s){
       var isNew = prevSids && !prevSids[s.sid];
       var all = s.done === 3;
       var sub = esc(s.cls) + ' · 读数 ' + s.total + ' 题';
@@ -320,22 +334,23 @@ function render(d){
     wall.innerHTML = html;
   }
   prevSids = {};
-  d.students.forEach(function(s){ prevSids[s.sid] = 1; });
+  students.forEach(function(s){ prevSids[s.sid] = 1; });
 
   /* 错因：七类全显示，有数据的按次数排序 */
-  var keys = Object.keys(d.reasons).filter(function(k){ return d.reasons[k] > 0; });
+  var reasons = d.reasons || {};
+  var keys = Object.keys(reasons).filter(function(k){ return reasons[k] > 0; });
   var rbox = $('reasons');
   if(!keys.length){
     rbox.innerHTML = '<div class="empty">暂无错题记录。</div>';
     $('rzHint').textContent = '暂无错题';
   }else{
-    keys.sort(function(a,b){ return d.reasons[b]-d.reasons[a]; });
-    var max = d.reasons[keys[0]];
+    keys.sort(function(a,b){ return reasons[b]-reasons[a]; });
+    var max = reasons[keys[0]];
     var rh = '';
     keys.forEach(function(k){
-      var w = Math.round(d.reasons[k]/max*100);
+      var w = Math.round(reasons[k]/max*100);
       rh += '<div class="rz">'+
-              '<div class="rz-top"><span>'+esc(REASON_LABEL[k]||k)+'</span><span>'+d.reasons[k]+' 次</span></div>'+
+              '<div class="rz-top"><span>'+esc(REASON_LABEL[k]||k)+'</span><span>'+reasons[k]+' 次</span></div>'+
               '<div class="rz-bar"><i style="width:'+w+'%"></i></div>'+
             '</div>';
     });
@@ -382,7 +397,7 @@ function refresh(){
 }
 
 $('btnExport').onclick = function(){
-  window.location.href = '/api/export.csv?k=' + encodeURIComponent(token);
+  window.location.href = apiURL('/api/export.csv') + '?k=' + encodeURIComponent(token);
 };
 $('btnReset').onclick = function(){
   if(!confirm('确定清空本堂课的全部签到与成绩数据吗？此操作不可撤销。\n\n清空后学生端会提示重新签到，他们的本机进度还在。')) return;

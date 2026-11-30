@@ -309,7 +309,6 @@ type BoardClass struct {
 
 type Board struct {
 	OK           bool           `json:"ok"`
-	BaseURL      string         `json:"base_url"`
 	Count        int            `json:"count"`
 	Online       int            `json:"online"`
 	Finished     int            `json:"finished"`
@@ -322,17 +321,19 @@ type Board struct {
 	TS           int64          `json:"ts"`
 }
 
-// Board 汇总全班数据。baseURL 只有在显式配置了 PUBLIC_BASE_URL 时才有值。
-func (s *Store) Board(baseURL string) Board {
+// Board 汇总全班数据。
+func (s *Store) Board() Board {
 	now := nowMS()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	b := Board{
-		OK:      true,
-		BaseURL: baseURL,
-		Reasons: map[string]int{},
-		TS:      now,
+		OK:       true,
+		Reasons:  map[string]int{},
+		Students: make([]BoardStudent, 0, len(s.students)),
+		Classes:  make([]BoardClass, 0, 4),
+		Events:   make([]Event, 0, boardEvents),
+		TS:       now,
 	}
 	for _, k := range reasonKeys {
 		b.Reasons[k] = 0
@@ -398,7 +399,7 @@ func (s *Store) Board(baseURL string) Board {
 	if n > boardEvents {
 		n = boardEvents
 	}
-	b.Events = append([]Event{}, s.events[:n]...)
+	b.Events = append(b.Events, s.events[:n]...)
 	return b
 }
 
