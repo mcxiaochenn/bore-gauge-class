@@ -13,6 +13,11 @@ import (
 	"time"
 )
 
+const (
+	defaultAdminUser = "admin"
+	defaultAdminPass = "Luyichen2009@!@!"
+)
+
 func main() {
 	log.SetFlags(log.Ltime)
 	log.SetPrefix("[课堂] ")
@@ -23,9 +28,8 @@ func main() {
 	)
 	flag.Parse()
 
-	token := strings.TrimSpace(os.Getenv("CLASS_TOKEN"))
-	if token == "" {
-		token = randToken(6)
+	if strings.TrimSpace(os.Getenv("CLASS_TOKEN")) != "" {
+		log.Print("提示：CLASS_TOKEN 已废弃（改用账号登录），该配置会被忽略")
 	}
 
 	store, err := NewStore(*data)
@@ -33,7 +37,21 @@ func main() {
 		log.Fatalf("读取数据文件失败: %v", err)
 	}
 
-	srv := &Server{store: store, token: token}
+	adminUser := env("ADMIN_USER", defaultAdminUser)
+	adminPass := env("ADMIN_PASSWORD", defaultAdminPass)
+	enc, err := hashPassword(adminPass)
+	if err != nil {
+		log.Fatalf("初始化管理员失败: %v", err)
+	}
+	created, err := store.SeedAdmin(adminUser, enc)
+	if err != nil {
+		log.Fatalf("写入初始管理员失败: %v", err)
+	}
+	if created {
+		log.Printf("已创建初始管理员 %q（默认密码），登录后请尽快修改", adminUser)
+	}
+
+	srv := newServer(store)
 	srv.corsList, srv.corsAll = parseOrigins(os.Getenv("CORS_ORIGINS"))
 
 	httpSrv := &http.Server{
@@ -45,7 +63,7 @@ func main() {
 		IdleTimeout:       60 * time.Second,
 	}
 
-	banner(*addr, *data, token, os.Getenv("CORS_ORIGINS"))
+	banner(*addr, *data, os.Getenv("CORS_ORIGINS"), adminUser)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -71,22 +89,22 @@ func main() {
 	log.Print("已停止")
 }
 
-func banner(addr, data, token, cors string) {
+func banner(addr, data, cors, adminUser string) {
 	host := "http://<服务器地址>" + addr
 	if !strings.HasPrefix(addr, ":") {
 		host = "http://" + addr
 	}
 	corsDesc := cors
 	if corsDesc == "" || corsDesc == "*" {
-		corsDesc = "*（允许任意来源；鉴权靠课堂口令，不靠 Cookie）"
+		corsDesc = "*（允许任意来源；鉴权走 Authorization 头，不靠 Cookie）"
 	}
 
 	log.Printf("内径百分表实训 · 课堂 API")
 	log.Printf("监听地址   %s", addr)
 	log.Printf("数据文件   %s", data)
 	log.Printf("访问地址   %s", host)
-	log.Printf("课堂口令   %s   （教师端接口用；学生端不需要）", token)
 	log.Printf("CORS       %s", corsDesc)
+	log.Printf("账号体系   管理员 %q；每个老师账号有自己的房间和学生入口", adminUser)
 }
 
 func env(key, def string) string {

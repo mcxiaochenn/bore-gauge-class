@@ -2,12 +2,13 @@ package main
 
 import (
 	"crypto/rand"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -17,9 +18,19 @@ const maxBodyBytes = 64 << 10
 // 这里只负责跨域、鉴权和数据。
 type Server struct {
 	store    *Store
-	token    string   // 课堂口令：教师端接口需要，学生端不需要
+	sessions *sessionStore
+	limiter  *loginLimiter
 	corsAll  bool     // 允许任意来源
 	corsList []string // 白名单来源
+}
+
+func newServer(store *Store) *Server {
+	return &Server{
+		store:    store,
+		sessions: newSessionStore(),
+		limiter:  newLoginLimiter(),
+		corsAll:  true, // 默认放行；main 会按 CORS_ORIGINS 覆盖
+	}
 }
 
 func (s *Server) routes() http.Handler {
@@ -29,9 +40,22 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 	mux.HandleFunc("GET /api/ping", s.handlePing)
 
-	mux.HandleFunc("POST /api/login", s.handleLogin)
-	mux.HandleFunc("POST /api/report", s.handleReport)
+	// 学生端（不需要账号）
+	mux.HandleFunc("POST /api/login", s.handleStudentLogin)
+	mux.HandleFunc("POST /api/report", s.handleStudentReport)
 
+	// 账号
+	mux.HandleFunc("POST /api/auth/login", s.handleAuthLogin)
+	mux.HandleFunc("GET /api/auth/me", s.handleAuthMe)
+	mux.HandleFunc("POST /api/auth/logout", s.handleAuthLogout)
+	mux.HandleFunc("POST /api/auth/password", s.handleAuthPassword)
+
+	// 管理员
+	mux.HandleFunc("GET /api/users", s.handleUserList)
+	mux.HandleFunc("POST /api/users", s.handleUserCreate)
+	mux.HandleFunc("POST /api/users/delete", s.handleUserDelete)
+
+	// 老师自己的房间
 	mux.HandleFunc("GET /api/board", s.handleBoard)
 	mux.HandleFunc("GET /api/export.csv", s.handleExport)
 	mux.HandleFunc("POST /api/reset", s.handleReset)
@@ -39,8 +63,10 @@ func (s *Server) routes() http.Handler {
 	return s.withCORS(mux)
 }
 
+/* ---------------------------------------------------------------- 跨域 */
+
 // withCORS 处理跨域：前端在 EdgeOne，后端在另一台服务器，属于跨域请求。
-// 不用 Cookie，口令走 X-Class-Token 请求头，所以默认允许 *。
+// 鉴权走 Authorization 请求头而不是 Cookie，所以默认允许 *。
 func (s *Server) withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
@@ -52,7 +78,7 @@ func (s *Server) withCORS(next http.Handler) http.Handler {
 				w.Header().Add("Vary", "Origin")
 			}
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Class-Token")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 			w.Header().Set("Access-Control-Max-Age", "86400")
 		}
 		if r.Method == http.MethodOptions {
@@ -93,6 +119,349 @@ func parseOrigins(v string) (list []string, all bool) {
 	return list, false
 }
 
+/* ---------------------------------------------------------------- 鉴权辅助 */
+
+func (s *Server) bearerToken(r *http.Request) string {
+	h := r.Header.Get("Authorization")
+	if len(h) > 7 && strings.EqualFold(h[:7], "bearer ") {
+		return strings.TrimSpace(h[7:])
+	}
+	return ""
+}
+
+func (s *Server) authUser(r *http.Request) (string, User, bool) {
+	tok := s.bearerToken(r)
+	if tok == "" {
+		return "", User{}, false
+	}
+	name, ok := s.sessions.lookup(tok)
+	if !ok {
+		return "", User{}, false
+	}
+	u, ok := s.store.User(name)
+	if !ok {
+		return "", User{}, false
+	}
+	return name, u, true
+}
+
+func (s *Server) requireUser(w http.ResponseWriter, r *http.Request) (string, User, bool) {
+	name, u, ok := s.authUser(r)
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, "unauthorized", "请先登录")
+		return "", User{}, false
+	}
+	return name, u, true
+}
+
+func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) (string, User, bool) {
+	name, u, ok := s.requireUser(w, r)
+	if !ok {
+		return "", User{}, false
+	}
+	if !u.IsAdmin {
+		writeErr(w, http.StatusForbidden, "forbidden", "需要管理员权限")
+		return "", User{}, false
+	}
+	return name, u, true
+}
+
+/* ---------------------------------------------------------------- 账号接口 */
+
+func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", "请求格式不对")
+		return
+	}
+	name := strings.TrimSpace(req.Username)
+	if name == "" || req.Password == "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", "请填写用户名和密码")
+		return
+	}
+
+	key := strings.ToLower(name)
+	if ok, wait := s.limiter.allowed(key); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(wait))
+		writeErr(w, http.StatusTooManyRequests, "rate_limited",
+			fmt.Sprintf("密码错误次数过多，请 %d 秒后再试", wait))
+		return
+	}
+
+	u, ok := s.store.User(name)
+	if !ok || !verifyPassword(u.Pass, req.Password) {
+		s.limiter.fail(key)
+		writeErr(w, http.StatusUnauthorized, "bad_credentials", "用户名或密码不对")
+		return
+	}
+	s.limiter.reset(key)
+
+	tok := s.sessions.create(name)
+	log.Printf("登录 %s", name)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "token": tok, "username": name,
+		"is_admin": u.IsAdmin, "default_pass": u.DefaultPass,
+	})
+}
+
+func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
+	name, u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "username": name, "is_admin": u.IsAdmin, "default_pass": u.DefaultPass,
+	})
+}
+
+func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
+	if tok := s.bearerToken(r); tok != "" {
+		s.sessions.drop(tok)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleAuthPassword(w http.ResponseWriter, r *http.Request) {
+	name, u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		OldPassword string `json:"old_password"`
+		NewPassword string `json:"new_password"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", "请求格式不对")
+		return
+	}
+	if !verifyPassword(u.Pass, req.OldPassword) {
+		writeErr(w, http.StatusUnauthorized, "bad_credentials", "原密码不对")
+		return
+	}
+	if !validPassword(req.NewPassword) {
+		writeErr(w, http.StatusBadRequest, "bad_request", "新密码至少 8 位")
+		return
+	}
+	enc, err := hashPassword(req.NewPassword)
+	if err != nil {
+		log.Printf("口令哈希失败: %v", err)
+		writeErr(w, http.StatusInternalServerError, "storage", "修改失败，请稍后再试")
+		return
+	}
+	if err := s.store.SetPassword(name, enc, false); err != nil {
+		log.Printf("改密码落盘失败: %v", err)
+		writeErr(w, http.StatusInternalServerError, "storage", "数据保存失败，请稍后再试")
+		return
+	}
+	log.Printf("修改密码 %s", name)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+/* ---------------------------------------------------------------- 用户管理 */
+
+func (s *Server) handleUserList(w http.ResponseWriter, r *http.Request) {
+	if _, _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "users": s.store.ListUsers()})
+}
+
+func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
+	if _, _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	var req struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+		IsAdmin  bool   `json:"is_admin"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", "请求格式不对")
+		return
+	}
+	name := strings.TrimSpace(req.Username)
+	if !validUsername(name) {
+		writeErr(w, http.StatusBadRequest, "bad_request", "用户名只能是中英文、数字、下划线或连字符，2–20 个字符")
+		return
+	}
+	if !validPassword(req.Password) {
+		writeErr(w, http.StatusBadRequest, "bad_request", "密码至少 8 位")
+		return
+	}
+	enc, err := hashPassword(req.Password)
+	if err != nil {
+		log.Printf("口令哈希失败: %v", err)
+		writeErr(w, http.StatusInternalServerError, "storage", "创建失败，请稍后再试")
+		return
+	}
+	if err := s.store.CreateUser(name, enc, req.IsAdmin); err != nil {
+		if errors.Is(err, ErrUserExists) {
+			writeErr(w, http.StatusConflict, "conflict", "用户名已存在")
+			return
+		}
+		log.Printf("建用户落盘失败: %v", err)
+		writeErr(w, http.StatusInternalServerError, "storage", "数据保存失败，请稍后再试")
+		return
+	}
+	log.Printf("新建用户 %s", name)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "username": name})
+}
+
+func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request) {
+	caller, _, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Username string `json:"username"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", "请求格式不对")
+		return
+	}
+	name := strings.TrimSpace(req.Username)
+	if name == "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", "缺少用户名")
+		return
+	}
+	if err := s.store.DeleteUser(caller, name); err != nil {
+		switch {
+		case errors.Is(err, ErrUserNotFound):
+			writeErr(w, http.StatusNotFound, "not_found", "用户不存在")
+		case errors.Is(err, ErrDeleteSelf):
+			writeErr(w, http.StatusBadRequest, "cannot_delete_self", "不能删除自己")
+		case errors.Is(err, ErrLastAdmin):
+			writeErr(w, http.StatusBadRequest, "last_admin", "不能删除最后一个管理员")
+		default:
+			log.Printf("删用户落盘失败: %v", err)
+			writeErr(w, http.StatusInternalServerError, "storage", "数据保存失败，请稍后再试")
+		}
+		return
+	}
+	s.sessions.dropUser(name)
+	log.Printf("删除用户 %s", name)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+/* ---------------------------------------------------------------- 老师房间 */
+
+func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
+	name, _, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, s.store.Board(name))
+}
+
+func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
+	name, _, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	data := s.store.CSV(name)
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="bore_gauge_scores.csv"`)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
+func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {
+	name, _, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	if err := s.store.Reset(name); err != nil {
+		log.Printf("清空数据落盘失败: %v", err)
+		writeErr(w, http.StatusInternalServerError, "storage", "数据保存失败，请稍后再试")
+		return
+	}
+	log.Printf("%s 清空了本堂课数据", name)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+/* ---------------------------------------------------------------- 学生端 */
+
+func (s *Server) handleStudentLogin(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Teacher string `json:"teacher"`
+		Class   string `json:"cls"`
+		No      string `json:"no"`
+		Name    string `json:"name"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", "请求格式不对")
+		return
+	}
+	teacher := strings.TrimSpace(req.Teacher)
+	if teacher == "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", "缺少班级标识，请重新扫码")
+		return
+	}
+	name := clip(req.Name, 32)
+	class := clip(req.Class, 32)
+	no := clip(req.No, 16)
+	if name == "" || class == "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", "请填写班级和姓名")
+		return
+	}
+
+	sid, isNew, err := s.store.Login(teacher, class, no, name)
+	if err != nil {
+		if errors.Is(err, ErrUnknownTeacher) {
+			writeErr(w, http.StatusNotFound, "unknown_teacher", "二维码已失效，请重新扫描老师提供的二维码")
+			return
+		}
+		log.Printf("签到落盘失败: %v", err)
+		writeErr(w, http.StatusInternalServerError, "storage", "数据保存失败，请稍后再试")
+		return
+	}
+	if isNew {
+		log.Printf("签到 %s / %s %s -> %s", teacher, class, name, sid)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "sid": sid, "name": name, "cls": class, "no": no, "teacher": teacher, "is_new": isNew,
+	})
+}
+
+func (s *Server) handleStudentReport(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Teacher  string         `json:"teacher"`
+		SID      string         `json:"sid"`
+		Progress *Progress      `json:"progress"`
+		Read     *ReadStats     `json:"read"`
+		Reasons  map[string]int `json:"reasons"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", "请求格式不对")
+		return
+	}
+	teacher := strings.TrimSpace(req.Teacher)
+	if teacher == "" || req.SID == "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", "缺少班级标识或 sid")
+		return
+	}
+
+	if _, err := s.store.Report(teacher, req.SID, req.Progress, req.Read, req.Reasons); err != nil {
+		switch {
+		case errors.Is(err, ErrUnknownTeacher):
+			writeErr(w, http.StatusNotFound, "unknown_teacher", "二维码已失效，请重新扫描老师提供的二维码")
+		case errors.Is(err, ErrUnknownSID):
+			writeErr(w, http.StatusNotFound, "unknown_sid", "本堂课没有你的签到记录，请重新签到")
+		default:
+			log.Printf("上报落盘失败: %v", err)
+			writeErr(w, http.StatusInternalServerError, "storage", "数据保存失败，请稍后再试")
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+/* ---------------------------------------------------------------- 基础 */
+
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
 		http.NotFound(w, r)
@@ -113,111 +482,6 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handlePing(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "ts": nowMS()})
-}
-
-// isTeacher 校验课堂口令，支持请求头或 ?k= 查询参数
-// （导出 CSV 走浏览器直接下载，带不了自定义请求头）。
-func (s *Server) isTeacher(r *http.Request) bool {
-	got := r.Header.Get("X-Class-Token")
-	if got == "" {
-		got = r.URL.Query().Get("k")
-	}
-	return subtle.ConstantTimeCompare([]byte(got), []byte(s.token)) == 1
-}
-
-func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
-	if !s.isTeacher(r) {
-		writeErr(w, http.StatusUnauthorized, "unauthorized", "需要课堂口令")
-		return
-	}
-	writeJSON(w, http.StatusOK, s.store.Board())
-}
-
-func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
-	if !s.isTeacher(r) {
-		writeErr(w, http.StatusUnauthorized, "unauthorized", "需要课堂口令")
-		return
-	}
-	data := s.store.CSV()
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="bore_gauge_scores.csv"`)
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
-}
-
-func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {
-	if !s.isTeacher(r) {
-		writeErr(w, http.StatusUnauthorized, "unauthorized", "需要课堂口令")
-		return
-	}
-	if err := s.store.Reset(); err != nil {
-		log.Printf("清空数据落盘失败: %v", err)
-		writeErr(w, http.StatusInternalServerError, "storage", "数据保存失败，请稍后再试")
-		return
-	}
-	log.Printf("已清空本堂课数据")
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-}
-
-func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Name  string `json:"name"`
-		Class string `json:"cls"`
-		No    string `json:"no"`
-	}
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeErr(w, http.StatusBadRequest, "bad_request", "请求格式不对")
-		return
-	}
-	name := clip(req.Name, 32)
-	class := clip(req.Class, 32)
-	no := clip(req.No, 16)
-	if name == "" || class == "" {
-		writeErr(w, http.StatusBadRequest, "bad_request", "请填写班级和姓名")
-		return
-	}
-
-	sid, isNew, err := s.store.Login(class, no, name)
-	if err != nil {
-		log.Printf("签到落盘失败: %v", err)
-		writeErr(w, http.StatusInternalServerError, "storage", "数据保存失败，请稍后再试")
-		return
-	}
-	if isNew {
-		log.Printf("签到 %s %s -> %s", class, name, sid)
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"ok": true, "sid": sid, "name": name, "cls": class, "no": no, "is_new": isNew,
-	})
-}
-
-func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		SID      string         `json:"sid"`
-		Progress *Progress      `json:"progress"`
-		Read     *ReadStats     `json:"read"`
-		Reasons  map[string]int `json:"reasons"`
-	}
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeErr(w, http.StatusBadRequest, "bad_request", "请求格式不对")
-		return
-	}
-	if req.SID == "" {
-		writeErr(w, http.StatusBadRequest, "bad_request", "缺少 sid")
-		return
-	}
-
-	if _, err := s.store.Report(req.SID, req.Progress, req.Read, req.Reasons); err != nil {
-		if errors.Is(err, ErrUnknownSID) {
-			writeErr(w, http.StatusNotFound, "unknown_sid", "本堂课没有你的签到记录，请重新签到")
-			return
-		}
-		log.Printf("上报落盘失败: %v", err)
-		writeErr(w, http.StatusInternalServerError, "storage", "数据保存失败，请稍后再试")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 // decodeJSON 限制请求体大小，避免一个坏请求吃掉内存。
@@ -249,7 +513,7 @@ func clip(s string, n int) string {
 
 const tokenAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
-// randToken 生成课堂口令 / 学生 sid，排除易混淆的 0/O/1/I。
+// randToken 生成学生 sid，排除易混淆的 0/O/1/I。
 func randToken(n int) string {
 	buf := make([]byte, n)
 	if _, err := rand.Read(buf); err != nil {

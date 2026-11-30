@@ -117,6 +117,20 @@ function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&am
 var API = ((window.__CONFIG__ && window.__CONFIG__.apiBase) || location.origin || '').replace(/\/+$/, '');
 function apiURL(path){ return API + path; }
 
+/* 学生入口带 ?t=<老师账号的 base64url>，扫码后据此进对应的房间 */
+var TEACHER = (function(){
+  var t = new URLSearchParams(location.search).get('t') || '';
+  if(!t) return '';
+  try{
+    var b = t.replace(/-/g,'+').replace(/_/g,'/');
+    while(b.length % 4) b += '=';
+    var bin = atob(b);
+    var bytes = new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }catch(e){ return ''; }
+})();
+
 var NET = {
   on: (location.protocol === 'http:' || location.protocol === 'https:'),
   sid: null,
@@ -136,6 +150,7 @@ function apiPost(path, data, cb){
     });
   }).then(function(res){
     NET.ok = true;
+    if(res.status === 404 && res.body.error === 'unknown_teacher'){ handleTeacherGone(); return; }
     if(res.status === 404 && res.body.error === 'unknown_sid'){ handleKicked(); return; }
     if(cb) cb(res.body);
     refreshNetHint();
@@ -156,10 +171,28 @@ function handleKicked(){
   render('login');
 }
 
+/* 老师账号被删掉或停用，这个入口不再存在。 */
+function handleTeacherGone(){
+  NET.sid = null;
+  try{ localStorage.removeItem('bore_sid'); }catch(e){}
+  viewInvalid('这个班级已经被老师停用，二维码失效了，请重新扫描老师现在提供的二维码。');
+}
+
+function viewInvalid(msg){
+  app.innerHTML = ''+
+  '<div class="wrap" style="max-width:460px;padding-top:56px;">'+
+    '<div class="card fade-up" style="text-align:center;">'+
+      '<h1 style="font-size:20px;font-weight:800;margin:0 0 12px;">二维码无效</h1>'+
+      '<p class="mut" style="font-size:14.5px;color:#334155;line-height:1.7;">'+esc(msg||'请重新扫描老师提供的二维码。')+'</p>'+
+    '</div>'+
+  '</div>';
+}
+
 /* 把本地进度与成绩同步给教师端看板 */
 function syncReport(){
   if(!STUDENT.name || STUDENT.guest || !NET.sid) return;
   apiPost('/api/report', {
+    teacher: TEACHER,
     sid: NET.sid,
     progress: { struct: progress.struct, zero: progress.zero, read: progress.read },
     read: { total: readStats.total, right: readStats.right, best: readStats.best },
@@ -318,6 +351,7 @@ function viewLogin(){
       '<p class="eyebrow">Dial Bore Gauge · Student</p>'+
       '<h1>内径百分表实训 · 学生端</h1>'+
       '<p>填写信息即可签到进入课堂，完成「结构认知 → 模拟调零 → 读数练习」，成绩自动同步给老师。</p>'+
+      (TEACHER ? '<p style="margin-top:10px;"><span style="display:inline-block;padding:4px 11px;border-radius:999px;background:rgba(255,255,255,.18);font-size:13px;">本课堂：'+esc(TEACHER)+'</span></p>' : '')+
     '</div>'+
     '<div class="card fade-up mt">'+
       '<h2 class="sec" style="text-align:center;">进入实训课堂</h2>'+
@@ -356,7 +390,7 @@ function viewLogin(){
     var btn = document.getElementById('btnStart');
     if(!NET.on){ render('dash'); return; }
     btn.disabled = true; btn.textContent = '正在签到…';
-    apiPost('/api/login', { name:n, cls:c, no:no }, function(res){
+    apiPost('/api/login', { teacher:TEACHER, name:n, cls:c, no:no }, function(res){
       if(res && res.ok && res.sid){
         NET.sid = res.sid;
         try{ localStorage.setItem('bore_sid', res.sid); }catch(e){}
@@ -1008,6 +1042,7 @@ function backBar(title, backText, onBack){
 
 /* ==================== 启动 ==================== */
 (function boot(){
+  if(!TEACHER){ viewInvalid('这个链接缺少班级标识，请扫描老师提供的二维码进入课堂。'); return; }
   var params = new URLSearchParams(location.search);
   var stu = params.get('stu') || params.get('role');
   if(stu==='1' || stu==='guest' || params.get('signin')==='1'){ render('login'); return; }

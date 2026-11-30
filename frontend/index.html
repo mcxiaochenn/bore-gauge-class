@@ -12,11 +12,27 @@ html,body{height:100%;}
 body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','Noto Sans SC',sans-serif;background:#eef2f7;color:#1e293b;-webkit-font-smoothing:antialiased;}
 .app{display:grid;grid-template-columns:332px 1fr;gap:14px;padding:14px;height:100vh;}
 
+/* ---------- 登录 ---------- */
+.login-view{position:fixed;inset:0;background:#eef2f7;display:none;align-items:center;justify-content:center;padding:20px;z-index:90;}
+.login-card{background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:24px;width:100%;max-width:390px;box-shadow:0 24px 60px -24px rgba(15,23,42,.35);}
+.login-brand{background:linear-gradient(135deg,#1d4ed8,#2563eb 55%,#0ea5e9);color:#fff;border-radius:14px;padding:16px 18px;margin-bottom:6px;}
+.login-card label{display:block;font-size:12.5px;font-weight:600;color:#334155;margin:14px 0 6px;}
+.login-card input{width:100%;padding:12px 14px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:15px;font-family:inherit;}
+.login-card input:focus{outline:none;border-color:#93c5fd;}
+.lg-err{color:#b91c1c;font-size:12.5px;margin-top:10px;min-height:18px;line-height:1.5;}
+
 /* ---------- 左侧 ---------- */
 .side{display:flex;flex-direction:column;gap:12px;min-height:0;}
 .brand{background:linear-gradient(135deg,#1d4ed8,#2563eb 55%,#0ea5e9);color:#fff;border-radius:16px;padding:16px 18px;}
 .brand-t{font-size:19px;font-weight:800;letter-spacing:-.3px;}
 .brand-s{font-size:11.5px;color:#dbeafe;margin-top:4px;letter-spacing:.04em;}
+
+.acct{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.acct-name{font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.acct-ops{display:flex;gap:10px;flex:none;}
+.acct-a{font-size:12.5px;color:#1d4ed8;background:none;border:none;padding:2px 0;cursor:pointer;font-family:inherit;font-weight:600;text-decoration:none;}
+.pwd-warn{background:#fffbeb;border:1px solid #fde68a;color:#b45309;border-radius:12px;padding:8px 11px;font-size:12px;line-height:1.5;}
+.pwd-warn a{color:#b45309;font-weight:700;}
 
 .qrcard{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:14px;text-align:center;}
 .qr-title{font-size:14px;font-weight:800;color:#1e293b;}
@@ -35,6 +51,7 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
 .side-btns{display:grid;gap:8px;}
 .btn{border:none;border-radius:12px;padding:11px 14px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;transition:transform .12s,filter .2s;}
 .btn:active{transform:scale(.97);}
+.btn:disabled{opacity:.6;cursor:not-allowed;}
 .btn-p{background:linear-gradient(135deg,#1e40af,#3b82f6);color:#fff;}
 .btn-g{background:#fff;color:#334155;border:1px solid #e2e8f0;}
 .btn-d{background:#fff;color:#b91c1c;border:1px solid #fecaca;}
@@ -90,15 +107,6 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
 
 .empty{color:#94a3b8;font-size:13px;padding:10px 2px;}
 
-/* ---------- 口令弹层 ---------- */
-.tk{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:20px;z-index:99;}
-.tk-card{background:#fff;border-radius:16px;padding:22px;max-width:400px;width:100%;box-shadow:0 24px 60px -20px rgba(15,23,42,.45);}
-.tk-card h3{margin:0 0 8px;font-size:17px;font-weight:800;}
-.tk-card p{margin:0;font-size:13px;color:#64748b;line-height:1.6;}
-.tk-card input{width:100%;padding:12px 14px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:17px;margin:12px 0;font-family:inherit;letter-spacing:.14em;text-transform:uppercase;font-weight:700;text-align:center;}
-.tk-card input:focus{outline:none;border-color:#93c5fd;}
-.tk-err{color:#b91c1c;font-size:12.5px;margin-top:8px;display:none;}
-
 @media(max-width:1100px){
   .app{grid-template-columns:1fr;height:auto;}
   .main{grid-template-rows:auto auto auto;}
@@ -108,13 +116,39 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
 </style>
 </head>
 <body>
-<div class="app">
+
+<div class="login-view" id="loginView">
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="brand-t">内径百分表实训课堂</div>
+      <div class="brand-s">Dial Bore Gauge · 教师登录</div>
+    </div>
+    <label for="lgUser">用户名</label>
+    <input id="lgUser" type="text" autocomplete="username" spellcheck="false" autocapitalize="off">
+    <label for="lgPass">密码</label>
+    <input id="lgPass" type="password" autocomplete="current-password">
+    <button class="btn btn-p" style="width:100%;margin-top:18px;" id="lgBtn">登录</button>
+    <div class="lg-err" id="lgErr"></div>
+  </div>
+</div>
+
+<div class="app" id="app" style="display:none;">
 
   <aside class="side">
     <div class="brand">
       <div class="brand-t">内径百分表实训课堂</div>
       <div class="brand-s">Dial Bore Gauge · 扫码签到与实时看板</div>
     </div>
+
+    <div class="acct">
+      <div class="acct-name" id="acctName">—</div>
+      <div class="acct-ops">
+        <a class="acct-a" id="adminLink" href="admin.html" style="display:none;">用户管理</a>
+        <button class="acct-a" id="btnLogout">退出</button>
+      </div>
+    </div>
+
+    <div class="pwd-warn" id="pwdWarn" style="display:none;">你还在用初始密码，点右上角「用户管理」改一下。</div>
 
     <div class="qrcard">
       <div class="qr-title">学生扫码签到</div>
@@ -166,25 +200,17 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
 
 </div>
 
-<div class="tk" id="tkOverlay">
-  <div class="tk-card">
-    <h3>需要课堂口令</h3>
-    <p>启动服务的终端里会打印一串 6 位口令，填进来就能看板（只需填一次，之后记在本机浏览器里）。<br>也可以直接用终端打印的那个带 <code>?k=</code> 的教师端链接打开。</p>
-    <input id="tkInput" maxlength="16" placeholder="例如 K7M2QP" autocomplete="off" spellcheck="false">
-    <button class="btn btn-p" style="width:100%;" id="tkOk">进入看板</button>
-    <div class="tk-err" id="tkErr">口令不对，看清楚终端里那 6 位再试一次。</div>
-  </div>
-</div>
-
 <script>
 var REASON_LABEL = {
   dir:'方向判反', nodial:'没读指针偏移', onlydev:'把偏差当尺寸',
   nosmall:'漏读小指针整圈', nobig:'漏读大指针小数', scale:'数量级读错', generic:'其他读数偏差'
 };
-var TOKEN_KEY = 'bore_teacher_token';
+var TOKEN_KEY = 'bore_session_token';
 var prevSids = null;
 var qrDone = false;
-var token = readToken();
+var boardTimer = null;
+var token = '';
+var ME = { username:'', is_admin:false, default_pass:false };
 
 /* ---------------- API 地址 ---------------- */
 /* 页面在静态托管上，后端在另一台服务器，所有接口都要带上前缀。 */
@@ -197,54 +223,121 @@ function pad(n){ return ('0'+n).slice(-2); }
 function hhmmss(ms){ var d = new Date(ms); return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()); }
 function rateCls(r,total){ if(!total) return 'r-no'; return r>=80?'r-hi':(r>=60?'r-md':'r-lo'); }
 
-/* ---------------- 课堂口令 ---------------- */
-/* 教师端接口（看板 / 导出 / 清空）都要口令，学生端不需要。
-   口令来自启动终端，用 ?k=xxx 打开会自动记住。 */
-function readToken(){
-  var q = new URLSearchParams(location.search).get('k');
-  if(q && q.trim()){
-    try{ localStorage.setItem(TOKEN_KEY, q.trim()); }catch(e){}
-    return q.trim();
-  }
+/* ---------------- 登录态 ---------------- */
+function getToken(){
   try{ return localStorage.getItem(TOKEN_KEY) || ''; }catch(e){ return ''; }
 }
-function saveToken(v){
-  token = v;
-  try{ localStorage.setItem(TOKEN_KEY, v); }catch(e){}
+function setToken(t){
+  token = t || '';
+  try{
+    if(t) localStorage.setItem(TOKEN_KEY, t);
+    else localStorage.removeItem(TOKEN_KEY);
+  }catch(e){}
 }
-function showTokenPrompt(){
-  var box = $('tkOverlay');
-  if(box.style.display === 'flex') return;
-  $('tkErr').style.display = 'none';
-  $('tkInput').value = token || '';
-  box.style.display = 'flex';
-  setTimeout(function(){ $('tkInput').focus(); }, 60);
-}
-$('tkOk').onclick = function(){
-  var v = $('tkInput').value.trim().toUpperCase();
-  if(!v) return;
-  saveToken(v);
-  $('tkOverlay').style.display = 'none';
-  refresh();
-};
-$('tkInput').addEventListener('keydown', function(e){ if(e.key === 'Enter') $('tkOk').click(); });
-
 function api(url, opts){
   opts = opts || {};
   var h = opts.headers || {};
-  h['X-Class-Token'] = token;
+  if(token) h['Authorization'] = 'Bearer ' + token;
   opts.headers = h;
   return fetch(apiURL(url), opts);
 }
 
-/* ---------------- 二维码 ---------------- */
-/* 二维码指向学生页面所在的静态地址（就是老师现在打开的这个站），
-   用域名打开就是域名，用 CDN 预览地址打开就是那个地址，跟 API 在哪无关。 */
+function showLogin(msg){
+  stopBoard();
+  $('app').style.display = 'none';
+  $('loginView').style.display = 'flex';
+  $('lgErr').textContent = msg || '';
+  setTimeout(function(){ $('lgUser').focus(); }, 60);
+}
+
+function startBoard(){
+  $('loginView').style.display = 'none';
+  $('app').style.display = '';
+  $('acctName').textContent = ME.username;
+  $('acctName').title = ME.username;
+  $('adminLink').style.display = ME.is_admin ? '' : 'none';
+  $('pwdWarn').style.display = (ME.default_pass && ME.is_admin) ? 'block' : 'none';
+  qrDone = false;
+  prevSids = null;
+  if(boardTimer) clearInterval(boardTimer);
+  refresh();
+  boardTimer = setInterval(refresh, 3000);
+}
+
+function stopBoard(){
+  if(boardTimer){ clearInterval(boardTimer); boardTimer = null; }
+}
+
+function doLogin(){
+  var u = $('lgUser').value.trim();
+  var p = $('lgPass').value;
+  if(!u || !p){ $('lgErr').textContent = '请填写用户名和密码'; return; }
+  $('lgBtn').disabled = true;
+  $('lgBtn').textContent = '登录中…';
+  $('lgErr').textContent = '';
+  fetch(apiURL('/api/auth/login'), {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ username:u, password:p })
+  }).then(function(r){
+    return r.json().catch(function(){ return {}; }).then(function(j){ return { status:r.status, body:j }; });
+  }).then(function(res){
+    $('lgBtn').disabled = false;
+    $('lgBtn').textContent = '登录';
+    if(res.status !== 200){
+      $('lgErr').textContent = res.body.msg || '登录失败';
+      return;
+    }
+    setToken(res.body.token);
+    ME = res.body;
+    $('lgPass').value = '';
+    startBoard();
+  }).catch(function(){
+    $('lgBtn').disabled = false;
+    $('lgBtn').textContent = '登录';
+    $('lgErr').textContent = '连不上服务器，检查一下网络或 API 地址';
+  });
+}
+
+function doLogout(){
+  if(token) api('/api/auth/logout', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' }).catch(function(){});
+  setToken('');
+  ME = { username:'', is_admin:false, default_pass:false };
+  $('lgPass').value = '';
+  showLogin('');
+}
+
+function handleExpired(){
+  setToken('');
+  ME = { username:'', is_admin:false, default_pass:false };
+  showLogin('登录已过期，请重新登录');
+}
+
+function verifySession(){
+  api('/api/auth/me').then(function(r){
+    if(r.status === 401){ setToken(''); showLogin(''); return null; }
+    return r.json().catch(function(){ return null; });
+  }).then(function(d){
+    if(!d) return;
+    ME = d;
+    startBoard();
+  }).catch(function(){
+    showLogin('连不上服务器，检查一下网络或 API 地址');
+  });
+}
+
+/* ---------------- 学生入口 ---------------- */
+/* 每个老师一个学生入口：/student.html?t=<老师账号的 base64url> */
+function b64url(s){
+  var bytes = new TextEncoder().encode(s);
+  var bin = '';
+  for(var i=0;i<bytes.length;i++){ bin += String.fromCharCode(bytes[i]); }
+  return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
 function getStudentURL(){
-  if(location.protocol === 'file:' || !location.origin || location.origin === 'null'){
-    return '';
-  }
-  return location.origin + '/student.html';
+  if(!ME.username) return '';
+  if(location.protocol === 'file:' || !location.origin || location.origin === 'null') return '';
+  return location.origin + '/student.html?t=' + b64url(ME.username);
 }
 function drawQR(text){
   var box = $('qrbox');
@@ -385,7 +478,7 @@ function setConn(ok){
 function refresh(){
   api('/api/board', {cache:'no-store'})
     .then(function(r){
-      if(r.status === 401){ setConn(false); showTokenPrompt(); return null; }
+      if(r.status === 401){ setConn(false); handleExpired(); return null; }
       return r.json();
     })
     .then(function(d){
@@ -396,14 +489,30 @@ function refresh(){
     .catch(function(){ setConn(false); });
 }
 
+/* ---------------- 操作 ---------------- */
 $('btnExport').onclick = function(){
-  window.location.href = apiURL('/api/export.csv') + '?k=' + encodeURIComponent(token);
+  api('/api/export.csv').then(function(r){
+    if(r.status === 401){ handleExpired(); return null; }
+    if(!r.ok){ alert('导出失败：' + r.status); return null; }
+    return r.blob();
+  }).then(function(b){
+    if(!b) return;
+    var url = URL.createObjectURL(b);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'bore_gauge_scores_' + ME.username + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 2000);
+  }).catch(function(){ alert('导出失败，请检查服务是否运行。'); });
 };
+
 $('btnReset').onclick = function(){
-  if(!confirm('确定清空本堂课的全部签到与成绩数据吗？此操作不可撤销。\n\n清空后学生端会提示重新签到，他们的本机进度还在。')) return;
+  if(!confirm('确定清空本堂课的全部签到与成绩数据吗？此操作不可撤销。\n\n只影响你自己的班级，其他老师的数据不受影响。\n清空后学生端会提示重新签到，他们的本机进度还在。')) return;
   api('/api/reset', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'})
     .then(function(r){
-      if(r.status === 401){ showTokenPrompt(); return; }
+      if(r.status === 401){ handleExpired(); return; }
       if(!r.ok){ alert('清空失败：' + r.status); return; }
       prevSids = null;
       refresh();
@@ -411,15 +520,22 @@ $('btnReset').onclick = function(){
     .catch(function(){ alert('清空失败，请检查服务是否运行。'); });
 };
 
+$('lgBtn').onclick = doLogin;
+$('lgPass').addEventListener('keydown', function(e){ if(e.key === 'Enter') doLogin(); });
+$('lgUser').addEventListener('keydown', function(e){ if(e.key === 'Enter') $('lgPass').focus(); });
+$('btnLogout').onclick = doLogout;
+
 setInterval(function(){
   var d = new Date();
   $('clock').textContent = pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
 }, 1000);
 
-refresh();
-setInterval(function(){
-  if($('tkOverlay').style.display !== 'flex') refresh();
-}, 3000);
+/* ---------------- 启动 ---------------- */
+(function boot(){
+  token = getToken();
+  if(token) verifySession();
+  else showLogin('');
+})();
 </script>
 </body>
 </html>

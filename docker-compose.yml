@@ -7,10 +7,11 @@ services:
     ports:
       - "8000:8000"
     environment:
-      # 课堂口令：留空则每次启动随机生成，用 docker compose logs 看
-      CLASS_TOKEN: ""
-      # 允许哪些前端来源调接口。* = 不限制（鉴权靠口令，不用 Cookie）
-      # 稳定后可以收紧成 https://class.mcxiaochen.top
+      # 初始管理员，仅首次启动（账号表为空）时生效；之后在 admin.html 里管理
+      ADMIN_USER: "admin"
+      # 留空则用 main.go 里的 defaultAdminPass
+      ADMIN_PASSWORD: ""
+      # 允许哪些前端来源调接口。* = 不限制（鉴权靠 Bearer token，不用 Cookie）
       CORS_ORIGINS: "*"
     volumes:
       # 命名卷：容器以非 root 用户运行，命名卷权限由镜像初始化，开箱即用

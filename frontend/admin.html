@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>内径百分表实训 · 用户管理</title>
+<script src="config.js"></script>
+<style>
+*{box-sizing:border-box;}
+body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','Noto Sans SC',sans-serif;background:#eef2f7;color:#1e293b;-webkit-font-smoothing:antialiased;}
+.wrap{max-width:860px;margin:0 auto;padding:22px 16px 40px;}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;}
+.top h1{font-size:20px;font-weight:800;margin:0;}
+.top .sub{font-size:12.5px;color:#64748b;margin-top:3px;}
+.linkbtn{background:none;border:none;color:#1d4ed8;font-weight:600;cursor:pointer;font-size:13.5px;font-family:inherit;text-decoration:none;padding:4px 0;}
+.card{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:18px;margin-bottom:14px;}
+.card h2{font-size:15.5px;font-weight:800;margin:0 0 12px;}
+.mut{color:#64748b;font-size:13px;}
+table{width:100%;border-collapse:collapse;font-size:13.5px;}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid #f1f5f9;vertical-align:middle;}
+th{color:#64748b;font-weight:600;font-size:12.5px;}
+tr:last-child td{border-bottom:none;}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;border:1px solid;}
+.tag.admin{background:#eff6ff;color:#1e40af;border-color:#dbeafe;}
+.tag.user{background:#f1f5f9;color:#475569;border-color:#e2e8f0;}
+.tag.warn{background:#fffbeb;color:#b45309;border-color:#fde68a;}
+.btn{border:none;border-radius:10px;padding:9px 14px;font-size:13.5px;font-weight:700;cursor:pointer;font-family:inherit;}
+.btn-p{background:linear-gradient(135deg,#1e40af,#3b82f6);color:#fff;}
+.btn-d{background:#fff;color:#b91c1c;border:1px solid #fecaca;}
+.btn:disabled{opacity:.55;cursor:not-allowed;}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+@media(max-width:620px){.row{grid-template-columns:1fr;}}
+label{display:block;font-size:12.5px;font-weight:600;color:#334155;margin:0 0 6px;}
+input[type=text],input[type=password]{width:100%;padding:11px 13px;border:1.5px solid #e2e8f0;border-radius:11px;font-size:14.5px;font-family:inherit;}
+input:focus{outline:none;border-color:#93c5fd;}
+.chk{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13.5px;color:#334155;}
+.msg{font-size:13px;margin-top:10px;min-height:18px;line-height:1.5;}
+.msg.ok{color:#15803d;}
+.msg.bad{color:#b91c1c;}
+.login-view{position:fixed;inset:0;background:#eef2f7;display:none;align-items:center;justify-content:center;padding:20px;z-index:90;}
+.login-card{background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:24px;width:100%;max-width:390px;box-shadow:0 24px 60px -24px rgba(15,23,42,.35);}
+.login-brand{background:linear-gradient(135deg,#1d4ed8,#2563eb 55%,#0ea5e9);color:#fff;border-radius:14px;padding:16px 18px;margin-bottom:6px;}
+.brand-t{font-size:18px;font-weight:800;}
+.brand-s{font-size:11.5px;color:#dbeafe;margin-top:4px;}
+.login-card label{margin:14px 0 6px;}
+</style>
+</head>
+<body>
+
+<div class="login-view" id="loginView">
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="brand-t">内径百分表实训课堂</div>
+      <div class="brand-s">Dial Bore Gauge · 用户管理</div>
+    </div>
+    <label for="lgUser">管理员用户名</label>
+    <input id="lgUser" type="text" autocomplete="username" spellcheck="false">
+    <label for="lgPass">密码</label>
+    <input id="lgPass" type="password" autocomplete="current-password">
+    <button class="btn btn-p" style="width:100%;margin-top:18px;" id="lgBtn">登录</button>
+    <div class="msg bad" id="lgErr"></div>
+  </div>
+</div>
+
+<div class="wrap" id="page" style="display:none;">
+  <div class="top">
+    <div>
+      <h1>用户管理</h1>
+      <div class="sub">新建老师账号后，每个老师有自己的看板和学生入口</div>
+    </div>
+    <div style="text-align:right;">
+      <a class="linkbtn" href="index.html">← 返回看板</a>
+      <div><button class="linkbtn" id="btnLogout">退出</button></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>账号列表</h2>
+    <table>
+      <thead><tr><th>用户名</th><th>角色</th><th>创建时间</th><th style="width:90px;">操作</th></tr></thead>
+      <tbody id="userRows"><tr><td colspan="4" class="mut">加载中…</td></tr></tbody>
+    </table>
+    <div class="msg" id="listMsg"></div>
+  </div>
+
+  <div class="card">
+    <h2>新建老师账号</h2>
+    <div class="row">
+      <div>
+        <label for="newUser">用户名（中英文/数字/下划线/连字符，2–20 字符）</label>
+        <input id="newUser" type="text" spellcheck="false" placeholder="如：机械2451">
+      </div>
+      <div>
+        <label for="newPass">初始密码（至少 8 位）</label>
+        <input id="newPass" type="password" placeholder="让老师登录后自己改">
+      </div>
+    </div>
+    <div class="chk"><input type="checkbox" id="newAdmin"><label for="newAdmin" style="margin:0;">设为管理员（能管理用户）</label></div>
+    <button class="btn btn-p" style="margin-top:14px;" id="btnCreate">创建账号</button>
+    <div class="msg" id="createMsg"></div>
+  </div>
+
+  <div class="card">
+    <h2>修改我的密码</h2>
+    <div class="row">
+      <div>
+        <label for="oldPass">当前密码</label>
+        <input id="oldPass" type="password" autocomplete="current-password">
+      </div>
+      <div>
+        <label for="newPass2">新密码（至少 8 位）</label>
+        <input id="newPass2" type="password" autocomplete="new-password">
+      </div>
+    </div>
+    <button class="btn btn-p" style="margin-top:14px;" id="btnPwd">修改密码</button>
+    <div class="msg" id="pwdMsg"></div>
+  </div>
+</div>
+
+<script>
+var TOKEN_KEY = 'bore_session_token';
+var token = '';
+var ME = { username:'', is_admin:false, default_pass:false };
+var API = ((window.__CONFIG__ && window.__CONFIG__.apiBase) || location.origin || '').replace(/\/+$/, '');
+function apiURL(p){ return API + p; }
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+function ts(ms){ var d = new Date(ms); function p(n){return ('0'+n).slice(-2);} return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes()); }
+
+function getToken(){ try{ return localStorage.getItem(TOKEN_KEY) || ''; }catch(e){ return ''; } }
+function setToken(t){
+  token = t || '';
+  try{ if(t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); }catch(e){}
+}
+function api(url, opts){
+  opts = opts || {};
+  var h = opts.headers || {};
+  if(token) h['Authorization'] = 'Bearer ' + token;
+  opts.headers = h;
+  return fetch(apiURL(url), opts);
+}
+function say(id, text, ok){
+  var el = $(id);
+  el.textContent = text || '';
+  el.className = 'msg ' + (ok ? 'ok' : 'bad');
+}
+
+function showLogin(msg){
+  $('page').style.display = 'none';
+  $('loginView').style.display = 'flex';
+  $('lgErr').textContent = msg || '';
+  setTimeout(function(){ $('lgUser').focus(); }, 60);
+}
+function showPage(){
+  $('loginView').style.display = 'none';
+  $('page').style.display = '';
+  loadUsers();
+}
+
+function doLogin(){
+  var u = $('lgUser').value.trim(), p = $('lgPass').value;
+  if(!u || !p){ $('lgErr').textContent = '请填写用户名和密码'; return; }
+  $('lgBtn').disabled = true; $('lgBtn').textContent = '登录中…';
+  fetch(apiURL('/api/auth/login'), {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ username:u, password:p })
+  }).then(function(r){
+    return r.json().catch(function(){ return {}; }).then(function(j){ return { status:r.status, body:j }; });
+  }).then(function(res){
+    $('lgBtn').disabled = false; $('lgBtn').textContent = '登录';
+    if(res.status !== 200){ $('lgErr').textContent = res.body.msg || '登录失败'; return; }
+    setToken(res.body.token);
+    ME = res.body;
+    $('lgPass').value = '';
+    if(!ME.is_admin){ showLogin('这个账号不是管理员'); setToken(''); return; }
+    showPage();
+  }).catch(function(){
+    $('lgBtn').disabled = false; $('lgBtn').textContent = '登录';
+    $('lgErr').textContent = '连不上服务器';
+  });
+}
+
+function loadUsers(){
+  api('/api/users').then(function(r){
+    if(r.status === 401){ setToken(''); showLogin('登录已过期'); return null; }
+    if(r.status === 403){ showLogin('需要管理员权限'); return null; }
+    return r.json();
+  }).then(function(d){
+    if(!d) return;
+    var rows = d.users || [];
+    if(!rows.length){ $('userRows').innerHTML = '<tr><td colspan="4" class="mut">还没有账号</td></tr>'; return; }
+    var html = '';
+    rows.forEach(function(u){
+      var role = u.is_admin ? '<span class="tag admin">管理员</span>' : '<span class="tag user">老师</span>';
+      if(u.default_pass) role += ' <span class="tag warn">默认密码</span>';
+      var canDel = (u.username !== ME.username);
+      html += '<tr><td><b>' + esc(u.username) + '</b></td><td>' + role + '</td><td class="mut">' + ts(u.created_at) + '</td>' +
+              '<td>' + (canDel
+                ? '<button class="btn btn-d" data-del="' + esc(u.username) + '">删除</button>'
+                : '<span class="mut">—</span>') + '</td></tr>';
+    });
+    $('userRows').innerHTML = html;
+    Array.prototype.forEach.call($('userRows').querySelectorAll('button[data-del]'), function(b){
+      b.onclick = function(){ removeUser(b.getAttribute('data-del')); };
+    });
+  }).catch(function(){ $('listMsg').textContent = '加载失败'; });
+}
+
+function removeUser(name){
+  if(!confirm('删除账号「' + name + '」？\n\n会连同这个班的学生签到与成绩一起删除，且不能恢复。')) return;
+  api('/api/users/delete', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ username: name })
+  }).then(function(r){
+    return r.json().catch(function(){ return {}; }).then(function(j){ return { status:r.status, body:j }; });
+  }).then(function(res){
+    if(res.status !== 200){ alert(res.body.msg || '删除失败'); return; }
+    say('listMsg', '已删除 ' + name, true);
+    loadUsers();
+  }).catch(function(){ alert('删除失败'); });
+}
+
+function createUser(){
+  var name = $('newUser').value.trim();
+  var pass = $('newPass').value;
+  if(!name || !pass){ say('createMsg', '用户名和密码都要填', false); return; }
+  $('btnCreate').disabled = true;
+  api('/api/users', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ username:name, password:pass, is_admin:$('newAdmin').checked })
+  }).then(function(r){
+    return r.json().catch(function(){ return {}; }).then(function(j){ return { status:r.status, body:j }; });
+  }).then(function(res){
+    $('btnCreate').disabled = false;
+    if(res.status !== 200){ say('createMsg', res.body.msg || '创建失败', false); return; }
+    say('createMsg', '已创建 ' + name, true);
+    $('newUser').value = ''; $('newPass').value = ''; $('newAdmin').checked = false;
+    loadUsers();
+  }).catch(function(){ $('btnCreate').disabled = false; say('createMsg', '创建失败', false); });
+}
+
+function changePassword(){
+  var o = $('oldPass').value, n = $('newPass2').value;
+  if(!o || !n){ say('pwdMsg', '两个密码都要填', false); return; }
+  if(n.length < 8){ say('pwdMsg', '新密码至少 8 位', false); return; }
+  $('btnPwd').disabled = true;
+  api('/api/auth/password', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ old_password:o, new_password:n })
+  }).then(function(r){
+    return r.json().catch(function(){ return {}; }).then(function(j){ return { status:r.status, body:j }; });
+  }).then(function(res){
+    $('btnPwd').disabled = false;
+    if(res.status !== 200){ say('pwdMsg', res.body.msg || '修改失败', false); return; }
+    say('pwdMsg', '密码已修改', true);
+    $('oldPass').value = ''; $('newPass2').value = '';
+  }).catch(function(){ $('btnPwd').disabled = false; say('pwdMsg', '修改失败', false); });
+}
+
+$('lgBtn').onclick = doLogin;
+$('lgPass').addEventListener('keydown', function(e){ if(e.key === 'Enter') doLogin(); });
+$('btnCreate').onclick = createUser;
+$('btnPwd').onclick = changePassword;
+$('btnLogout').onclick = function(){
+  if(token) api('/api/auth/logout', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' }).catch(function(){});
+  setToken('');
+  showLogin('');
+};
+
+(function boot(){
+  token = getToken();
+  if(!token){ showLogin(''); return; }
+  api('/api/auth/me').then(function(r){
+    if(r.status === 401){ setToken(''); showLogin('登录已过期'); return null; }
+    return r.json().catch(function(){ return null; });
+  }).then(function(d){
+    if(!d) return;
+    ME = d;
+    if(!ME.is_admin){ showLogin('这个账号不是管理员'); return; }
+    showPage();
+  }).catch(function(){ showLogin('连不上服务器'); });
+})();
+</script>
+</body>
+</html>
