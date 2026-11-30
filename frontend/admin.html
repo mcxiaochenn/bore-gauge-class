@@ -151,7 +151,7 @@ var resetTarget = '';
 var API = ((window.__CONFIG__ && window.__CONFIG__.apiBase) || location.origin || '').replace(/\/+$/, '');
 function apiURL(p){ return API + p; }
 function $(id){ return document.getElementById(id); }
-function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
 function ts(ms){ var d = new Date(ms); function p(n){return ('0'+n).slice(-2);} return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes()); }
 function roleRank(r){ return r === 'owner' ? 3 : (r === 'admin' ? 2 : (r === 'user' ? 1 : 0)); }
 

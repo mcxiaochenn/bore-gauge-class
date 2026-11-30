@@ -161,6 +161,44 @@ GHCR 的包**默认私有**，第一次要去 `Settings → Packages` 把可见�
 
 教学内容（七部件、七步调零、顺减逆加的方向约定）没动。
 
+## 安全
+
+已经做的：
+
+| 面 | 措施 |
+|---|---|
+| XSS | 所有用户数据进 DOM 一律走 `esc()`（`& < > " '` 全转义），不拼裸 HTML；服务端不渲染任何页面，只有 JSON，没有模板注入面 |
+| CSV 公式注入 | 导出时以 `= + - @ \t` 开头的单元格前面加 `'` 强制成文本，避免老师用 Excel 打开就执行学生填的公式 |
+| 口令 | PBKDF2-HMAC-SHA256，12 万次迭代 + 每账号随机盐；登录失败按用户名限流（5 分钟 10 次） |
+| 会话 | 32 字节随机 Bearer token，内存存储，12 小时滑动过期；改密码/被重置/被删号都会立刻踢线 |
+| CSRF | 不用 Cookie，凭据走 `Authorization` 头，跨站请求带不上，天然免疫 |
+| 输入 | 姓名/班级/学号截断到固定长度并清掉控制字符；请求体限 64KB；口令超过 128 字节直接拒绝 |
+| 响应头 | `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer` |
+| 攻击面 | 没有文件服务（无路径穿越）、没有 SQL、没有模板引擎、没有反序列化 |
+
+部署方要做的事：
+
+1. **收紧 CORS**。默认 `*` 只是方便调试，上线后设成自己的前端域名：
+   `CORS_ORIGINS=https://class.mcxiaochen.top`
+2. **前面挂 HTTPS**，后端本身不处理证书。
+3. **在 CDN 侧补 HTML 的响应头**（EdgeOne 的响应头配置，或反向代理里加）：
+
+```
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://class-api.mcxiaochen.top; frame-ancestors 'none'; base-uri 'none'
+```
+
+> CSP 里有 `'unsafe-inline'` 是因为页面用的是内联脚本，改造成本不值当。它的价值在于锁死 `connect-src` 和 `img-src`：万一真出了 XSS，脚本也把数据发不出去。
+
+已知残余风险（都是设计取舍，不是漏洞）：
+
+- **成绩由学生端上报**，改分只需要改前端逻辑；这套按课堂练习做，不当考试计分。
+- `/api/login`、`/api/report` 是公开接口，知道老师账号名就能往对应房间灌数据。CORS 只能挡浏览器，`curl` 挡不住 —— 这是"扫码即签"的固有代价。真需要防，得改成老师发一次性签到码。
+- 会话存在内存里，服务重启所有人要重新登录。
+- 没有操作审计日志。
+
 ## 已知限制
 
 - **成绩是学生端上报的**，服务端只做「只增不减」的合并。控制台发个请求就能改分。这套按课堂练习设计，不当考试计分。

@@ -156,6 +156,28 @@ func TestLoginReuse(t *testing.T) {
 	}
 }
 
+// CSV 里的公式注入：以 = + - @ 开头的值必须被强制成文本。
+func TestCSVCellFormulaGuard(t *testing.T) {
+	cases := map[string]string{
+		"=1+1":         "'=1+1",
+		"+1":           "'+1",
+		"-1":           "'-1",
+		"@SUM(1)":      "'@SUM(1)",
+		" =1+1":        "' =1+1",
+		"\t=1+1":       "'\t=1+1",
+		"正常姓名":         "正常姓名",
+		"2026-11-30":   "2026-11-30",
+		"a,b":          `"a,b"`,
+		`he said "hi"`: `"he said ""hi"""`,
+		"":             "",
+	}
+	for in, want := range cases {
+		if got := csvCell(in); got != want {
+			t.Fatalf("csvCell(%q) = %q，期望 %q", in, got, want)
+		}
+	}
+}
+
 func TestUserGuards(t *testing.T) {
 	st, _ := tempStore(t)
 	if _, err := st.SeedAdmin("admin", mustHash(t, "adminpass123")); err != nil {

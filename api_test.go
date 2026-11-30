@@ -359,6 +359,99 @@ func TestChangePasswordRotatesSession(t *testing.T) {
 	loginAs(t, ts, "admin", "newpass12345")
 }
 
+// 导出 CSV 时必须中和公式注入，否则老师一用 Excel 打开就执行了学生填的公式。
+func TestExportCSVFormulaInjection(t *testing.T) {
+	_, ts := newTestAPI(t)
+	adminTok := loginAs(t, ts, "admin", testAdminPass)
+
+	call(t, ts, "POST", "/api/login", "", map[string]any{
+		"teacher": "admin", "cls": "=2+2", "no": "@SUM(1,2)",
+		"name": `=HYPERLINK("http://evil","点我")`,
+	})
+
+	req, _ := http.NewRequest("GET", ts.URL+"/api/export.csv", nil)
+	req.Header.Set("Authorization", "Bearer "+adminTok)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	text := string(mustReadAll(t, resp.Body))
+
+	if !strings.Contains(text, "'=2+2") {
+		t.Fatalf("班级没被中和: %s", text)
+	}
+	if !strings.Contains(text, `"'@SUM(1,2)"`) {
+		t.Fatalf("学号没被中和: %s", text)
+	}
+	if !strings.Contains(text, `"'=HYPERLINK`) {
+		t.Fatalf("姓名没被中和: %s", text)
+	}
+	// 不允许出现裸的公式开头
+	if strings.Contains(text, "\n=2+2") || strings.Contains(text, ",=2+2") {
+		t.Fatalf("还有未中和的公式: %s", text)
+	}
+}
+
+// 姓名里的换行/控制字符要清掉，避免污染 CSV 行和日志。
+func TestClipStripsControlChars(t *testing.T) {
+	_, ts := newTestAPI(t)
+	call(t, ts, "POST", "/api/login", "", map[string]any{
+		"teacher": "admin", "cls": "机械2451", "name": "张\r\n三\x00",
+	})
+	adminTok := loginAs(t, ts, "admin", testAdminPass)
+	_, body := call(t, ts, "GET", "/api/board", adminTok, nil)
+	students, _ := body["students"].([]any)
+	if len(students) != 1 {
+		t.Fatalf("应该有 1 个学生: %v", body)
+	}
+	name, _ := students[0].(map[string]any)["name"].(string)
+	if strings.ContainsAny(name, "\r\n\x00") {
+		t.Fatalf("姓名里还残留控制字符: %q", name)
+	}
+	if name == "" {
+		t.Fatalf("姓名被清空了")
+	}
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	_, ts := newTestAPI(t)
+	resp, err := http.Get(ts.URL + "/healthz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Fatalf("X-Content-Type-Options = %q", got)
+	}
+	if got := resp.Header.Get("X-Frame-Options"); got != "DENY" {
+		t.Fatalf("X-Frame-Options = %q", got)
+	}
+	if got := resp.Header.Get("Referrer-Policy"); got != "no-referrer" {
+		t.Fatalf("Referrer-Policy = %q", got)
+	}
+}
+
+// 超长口令不该进入 PBKDF2。
+func TestLoginRejectsHugePassword(t *testing.T) {
+	_, ts := newTestAPI(t)
+	code, _ := call(t, ts, "POST", "/api/auth/login", "", map[string]string{
+		"username": "admin", "password": strings.Repeat("a", 4096),
+	})
+	if code != 400 {
+		t.Fatalf("超长口令应 400，实际 %d", code)
+	}
+}
+
+func mustReadAll(t *testing.T, r io.Reader) []byte {
+	t.Helper()
+	b, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
 func TestExportCSVIsScoped(t *testing.T) {
 	_, ts := newTestAPI(t)
 	adminTok := loginAs(t, ts, "admin", testAdminPass)

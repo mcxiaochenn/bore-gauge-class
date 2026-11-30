@@ -754,11 +754,29 @@ func done(v bool) string {
 	return "未完成"
 }
 
+// csvCell 负责两件事：处理分隔符，以及中和 Excel 公式注入。
+// 以 = + - @ 或制表符开头的值，在 Excel/WPS 里会被当公式执行，
+// 前面加一个单引号强制成文本（这也是 OWASP 推荐的写法）。
 func csvCell(v string) string {
+	if needsFormulaGuard(v) {
+		v = "'" + v
+	}
 	if strings.ContainsAny(v, ",\"\n\r") {
 		return `"` + strings.ReplaceAll(v, `"`, `""`) + `"`
 	}
 	return v
+}
+
+func needsFormulaGuard(v string) bool {
+	t := strings.TrimLeft(v, " \t\r\n")
+	if t == "" {
+		return false
+	}
+	switch t[0] {
+	case '=', '+', '-', '@', '\t', '\r':
+		return true
+	}
+	return false
 }
 
 func nowMS() int64 { return time.Now().UnixMilli() }

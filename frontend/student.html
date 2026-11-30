@@ -110,7 +110,7 @@ function logout(){
   loginNotice = '';
   render('login');
 }
-function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
 
 /* ==================== 课堂连接（扫码签到 + 成绩上报） ==================== */
 /* 页面在静态托管上，后端在另一台服务器，接口都要带前缀 */

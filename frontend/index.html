@@ -254,7 +254,7 @@ var API = ((window.__CONFIG__ && window.__CONFIG__.apiBase) || location.origin |
 function apiURL(path){ return API + path; }
 
 function $(id){ return document.getElementById(id); }
-function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
 function pad(n){ return ('0'+n).slice(-2); }
 function hhmmss(ms){ var d = new Date(ms); return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()); }
 function rateCls(r,total){ if(!total) return 'r-no'; return r>=80?'r-hi':(r>=60?'r-md':'r-lo'); }

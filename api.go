@@ -61,7 +61,19 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/export.csv", s.handleExport)
 	mux.HandleFunc("POST /api/reset", s.handleReset)
 
-	return s.withCORS(mux)
+	return securityHeaders(s.withCORS(mux))
+}
+
+// securityHeaders 统一挂几个基础安全头。
+// API 只回 JSON，主要作用是禁止内容嗅探、禁止被 iframe 嵌套。
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
 }
 
 /* ---------------------------------------------------------------- 跨域 */
@@ -208,6 +220,11 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(req.Username)
 	if name == "" || req.Password == "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", "请填写用户名和密码")
+		return
+	}
+	// 超长口令直接拒，避免拿它去跑 PBKDF2
+	if len(req.Password) > 128 {
+		writeErr(w, http.StatusBadRequest, "bad_request", "密码过长")
 		return
 	}
 
@@ -603,8 +620,14 @@ func writeErr(w http.ResponseWriter, code int, kind, msg string) {
 	writeJSON(w, code, map[string]any{"ok": false, "error": kind, "msg": msg})
 }
 
-// clip 去掉首尾空白并按字符截断，防止超长姓名把看板撑坏。
+// clip 去掉首尾空白、清掉控制字符（防日志和 CSV 被换行污染），再按字符截断。
 func clip(s string, n int) string {
+	s = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, s)
 	s = strings.TrimSpace(s)
 	r := []rune(s)
 	if len(r) > n {
