@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -16,7 +17,15 @@ const (
 	maxEvents    = 200 // 每个房间的课堂动态最多保留多少条
 	boardEvents  = 40  // 看板一次返回多少条
 	onlineWindow = 120 * time.Second
-	fileVersion  = 3
+	fileVersion  = 4
+
+	// defaultReadTarget 是每轮读数练习的默认题量；老师可以改成 0（不限）或 5/10/15/20。
+	defaultReadTarget = 5
+	// readTargetMax 是老师可配置的题量上限，防止填出荒唐数字。
+	readTargetMax = 100
+
+	// flushInterval 是异步落盘的合并窗口：窗口内的所有改动合并成一次全量写入。
+	flushInterval = 500 * time.Millisecond
 )
 
 // 角色：owner（超级管理员）> admin（管普通老师）> user（普通老师）。
@@ -69,6 +78,10 @@ var (
 	ErrUserNotFound = errors.New("user not found")
 	// ErrCannotDeleteOwner owner 账号不允许删除（包括想删自己的 owner）。
 	ErrCannotDeleteOwner = errors.New("cannot delete owner")
+	// ErrBadReadTarget 题量配置越界（只允许 0 到 readTargetMax）。
+	ErrBadReadTarget = errors.New("bad read target")
+	// errStoreClosed 在 Store 已经 Close 之后再要求落盘。
+	errStoreClosed = errors.New("store closed")
 )
 
 type Progress struct {
@@ -129,10 +142,17 @@ type UserView struct {
 	DefaultPass bool   `json:"default_pass"`
 }
 
-// Room 是一个老师自己的课堂：学生记录 + 动态流。
+// Room 是一个老师自己的课堂：学生记录 + 动态流 + 本堂课的读数题量配置。
 type Room struct {
 	Students map[string]*Student `json:"students"`
 	Events   []Event             `json:"events"`
+	// ReadTarget 是读数练习每轮的题数，0 表示不限题数自由练习。
+	ReadTarget int `json:"read_target"`
+}
+
+// newRoom 建一个带默认题量的空房间。
+func newRoom() *Room {
+	return &Room{Students: map[string]*Student{}, ReadTarget: defaultReadTarget}
 }
 
 type fileData struct {
@@ -158,20 +178,33 @@ type userV2 struct {
 }
 
 // Store 是全部持久状态：账号表 + 每个老师的房间，落盘到单个 JSON 文件。
+//
+// 写入策略：业务请求只在锁内改内存并置 dirty，真正的「序列化 + 写 .tmp + rename」
+// 交给一个后台协程按 flushInterval 合并执行。这样几十个学生同时登录 / 上报时，
+// 锁里不再有全量 JSON 序列化和磁盘 I/O，锁持有时间只剩内存操作。
 type Store struct {
 	mu    sync.Mutex
 	path  string
 	users map[string]*User
 	rooms map[string]*Room
+
+	dirty    bool            // 有未落盘的改动
+	stopped  bool            // Close 之后拒绝再排队落盘
+	flushReq chan chan error // 请求后台协程立刻落盘，结果回传
+	stopCh   chan struct{}
+	doneCh   chan struct{}
 }
 
 // NewStore 读取数据文件。文件不存在视为全新部署；
 // 文件损坏则直接报错，而不是静默清空——那样会连同旧数据一起丢掉。
 func NewStore(path string) (*Store, error) {
 	s := &Store{
-		path:  path,
-		users: map[string]*User{},
-		rooms: map[string]*Room{},
+		path:     path,
+		users:    map[string]*User{},
+		rooms:    map[string]*Room{},
+		flushReq: make(chan chan error),
+		stopCh:   make(chan struct{}),
+		doneCh:   make(chan struct{}),
 	}
 
 	buf, err := os.ReadFile(path)
@@ -185,10 +218,11 @@ func NewStore(path string) (*Store, error) {
 		return nil, err
 	}
 	s.normalize()
+	go s.flushLoop()
 	return s, nil
 }
 
-// load 兼容 v1（扁平的 sid -> 学生）、v2（两档角色）和 v3（三级角色）。
+// load 兼容 v1（扁平的 sid -> 学生）、v2（两档角色）、v3（三级角色）和 v4（带题量配置）。
 func (s *Store) load(buf []byte) error {
 	var head struct {
 		Version int `json:"version"`
@@ -203,6 +237,7 @@ func (s *Store) load(buf []byte) error {
 		}
 		s.users = f.Users
 		s.rooms = f.Rooms
+		s.applyReadTargetDefaults(head.Version)
 		return nil
 
 	case head.Version == 2:
@@ -226,6 +261,7 @@ func (s *Store) load(buf []byte) error {
 			}
 		}
 		s.rooms = f.Rooms
+		s.applyReadTargetDefaults(head.Version)
 		return nil
 	}
 
@@ -235,9 +271,24 @@ func (s *Store) load(buf []byte) error {
 		return fmt.Errorf("%s 解析失败：%v\n请修复该文件，或先把它改名备份再用空文件启动", s.path, err)
 	}
 	if len(legacy) > 0 {
-		s.rooms[defaultAdminUser] = &Room{Students: legacy}
+		r := newRoom()
+		r.Students = legacy
+		s.rooms[defaultAdminUser] = r
 	}
 	return nil
+}
+
+// applyReadTargetDefaults 给旧版本数据文件补默认题量。
+// 老文件里根本没有 read_target 字段，解析出来是 0，不能直接当成「不限题数」。
+func (s *Store) applyReadTargetDefaults(fromVersion int) {
+	if fromVersion >= fileVersion {
+		return
+	}
+	for _, r := range s.rooms {
+		if r != nil {
+			r.ReadTarget = defaultReadTarget
+		}
+	}
 }
 
 func (s *Store) normalize() {
@@ -256,6 +307,9 @@ func (s *Store) normalize() {
 	for _, r := range s.rooms {
 		if r.Students == nil {
 			r.Students = map[string]*Student{}
+		}
+		if r.ReadTarget < 0 || r.ReadTarget > readTargetMax {
+			r.ReadTarget = defaultReadTarget
 		}
 		for sid, st := range r.Students {
 			st.SID = sid
@@ -276,35 +330,151 @@ func (s *Store) normalize() {
 
 func (s *Store) Path() string { return s.path }
 
-// saveLocked 原子写：先写 .tmp 再 rename，失败时保留旧文件和 .bak。
-func (s *Store) saveLocked() error {
-	f := fileData{Version: fileVersion, Users: s.users, Rooms: s.rooms}
+/* ---------------------------------------------------------------- 持久化 */
+
+// markDirtyLocked 标记「内存比磁盘新」，由后台协程在下一个窗口统一落盘。
+func (s *Store) markDirtyLocked() { s.dirty = true }
+
+// flushLoop 是唯一的写盘者：定时合并刷新 + 响应显式 Flush + 退出前收尾。
+// 所有写入都排在这一个协程里，天然串行，不会出现旧快照覆盖新快照。
+func (s *Store) flushLoop() {
+	defer close(s.doneCh)
+	ticker := time.NewTicker(flushInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-s.stopCh:
+			if err := s.flushOnce(); err != nil {
+				log.Printf("退出前落盘失败: %v", err)
+			}
+			return
+		case req := <-s.flushReq:
+			req <- s.flushOnce()
+		case <-ticker.C:
+			if err := s.flushOnce(); err != nil {
+				log.Printf("落盘失败（下个窗口重试）: %v", err)
+			}
+		}
+	}
+}
+
+// flushOnce 锁内取深拷贝快照并清 dirty，锁外序列化和写盘。
+func (s *Store) flushOnce() error {
+	s.mu.Lock()
+	if !s.dirty {
+		s.mu.Unlock()
+		return nil
+	}
+	snap := s.snapshotLocked()
+	s.dirty = false
+	s.mu.Unlock()
+
+	if err := writeDataFile(s.path, snap); err != nil {
+		// 写失败要保住 dirty，否则内存里的改动会被下一次干净启动悄悄抹掉。
+		s.mu.Lock()
+		s.dirty = true
+		s.mu.Unlock()
+		return err
+	}
+	return nil
+}
+
+// snapshotLocked 深拷贝当前状态。拷贝本身是纯内存操作，比序列化便宜得多，
+// 之后所有 JSON 编码和磁盘 I/O 都在锁外做。
+func (s *Store) snapshotLocked() fileData {
+	f := fileData{
+		Version: fileVersion,
+		Users:   make(map[string]*User, len(s.users)),
+		Rooms:   make(map[string]*Room, len(s.rooms)),
+	}
+	for name, u := range s.users {
+		cp := *u
+		f.Users[name] = &cp
+	}
+	for name, r := range s.rooms {
+		rc := &Room{
+			Students:   make(map[string]*Student, len(r.Students)),
+			Events:     append([]Event(nil), r.Events...),
+			ReadTarget: r.ReadTarget,
+		}
+		for sid, st := range r.Students {
+			sc := *st
+			sc.Reasons = make(map[string]int, len(st.Reasons))
+			for k, v := range st.Reasons {
+				sc.Reasons[k] = v
+			}
+			rc.Students[sid] = &sc
+		}
+		f.Rooms[name] = rc
+	}
+	return f
+}
+
+// Flush 立刻把当前状态落盘并等结果。管理类低频操作和进程退出用它。
+func (s *Store) Flush() error {
+	s.mu.Lock()
+	stopped := s.stopped
+	s.mu.Unlock()
+	if stopped {
+		return errStoreClosed
+	}
+	req := make(chan error, 1)
+	select {
+	case s.flushReq <- req:
+	case <-s.stopCh:
+		return errStoreClosed
+	}
+	select {
+	case err := <-req:
+		return err
+	case <-s.stopCh:
+		return errStoreClosed
+	}
+}
+
+// Close 停掉后台协程并做最后一次落盘，重复调用安全。
+func (s *Store) Close() {
+	s.mu.Lock()
+	if s.stopped {
+		s.mu.Unlock()
+		return
+	}
+	s.stopped = true
+	s.mu.Unlock()
+
+	close(s.stopCh)
+	<-s.doneCh
+}
+
+// writeDataFile 原子写：先写 .tmp 再 rename，覆盖前留一份 .bak。
+func writeDataFile(path string, f fileData) error {
 	buf, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err
 	}
-	if dir := filepath.Dir(s.path); dir != "" && dir != "." {
+	if dir := filepath.Dir(path); dir != "" && dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
 	}
-	tmp := s.path + ".tmp"
+	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, buf, 0o644); err != nil {
 		return err
 	}
-	if old, err := os.ReadFile(s.path); err == nil {
-		_ = os.WriteFile(s.path+".bak", old, 0o644)
+	if old, err := os.ReadFile(path); err == nil {
+		_ = os.WriteFile(path+".bak", old, 0o644)
 	}
-	return os.Rename(tmp, s.path)
+	return os.Rename(tmp, path)
 }
 
 /* ---------------------------------------------------------------- 账号 */
 
 // SeedAdmin 只在完全没有任何账号时创建初始 owner，返回是否创建。
+// 账号类操作频率极低，仍然同步落盘，调用方拿到的返回值就是磁盘的真实结果。
 func (s *Store) SeedAdmin(name, encoded string) (bool, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if len(s.users) > 0 {
+		s.mu.Unlock()
 		return false, nil
 	}
 	now := nowMS()
@@ -317,9 +487,12 @@ func (s *Store) SeedAdmin(name, encoded string) (bool, error) {
 		DefaultPass:   true,
 	}
 	if s.rooms[name] == nil {
-		s.rooms[name] = &Room{Students: map[string]*Student{}}
+		s.rooms[name] = newRoom()
 	}
-	return true, s.saveLocked()
+	s.markDirtyLocked()
+	s.mu.Unlock()
+
+	return true, s.Flush()
 }
 
 // User 返回账号副本，调用方拿不到内部指针。
@@ -351,8 +524,8 @@ func (s *Store) ListUsers() []UserView {
 
 func (s *Store) CreateUser(name, encoded, role string) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if _, ok := s.users[name]; ok {
+		s.mu.Unlock()
 		return ErrUserExists
 	}
 	now := nowMS()
@@ -365,39 +538,49 @@ func (s *Store) CreateUser(name, encoded, role string) error {
 		DefaultPass:   false,
 	}
 	if s.rooms[name] == nil {
-		s.rooms[name] = &Room{Students: map[string]*Student{}}
+		s.rooms[name] = newRoom()
 	}
-	return s.saveLocked()
+	s.markDirtyLocked()
+	s.mu.Unlock()
+
+	return s.Flush()
 }
 
 // DeleteUser 删账号连同他的房间。
 // 能不能删（删自己、删 owner、admin 只能删 user）由 handler 按调用者角色判断。
 func (s *Store) DeleteUser(name string) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	u, ok := s.users[name]
 	if !ok {
+		s.mu.Unlock()
 		return ErrUserNotFound
 	}
 	if u.Role == RoleOwner {
+		s.mu.Unlock()
 		return ErrCannotDeleteOwner
 	}
 	delete(s.users, name)
 	delete(s.rooms, name)
-	return s.saveLocked()
+	s.markDirtyLocked()
+	s.mu.Unlock()
+
+	return s.Flush()
 }
 
 func (s *Store) SetPassword(name, encoded string, isDefault bool) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	u, ok := s.users[name]
 	if !ok {
+		s.mu.Unlock()
 		return ErrUserNotFound
 	}
 	u.Pass = encoded
 	u.PassChangedAt = nowMS()
 	u.DefaultPass = isDefault
-	return s.saveLocked()
+	s.markDirtyLocked()
+	s.mu.Unlock()
+
+	return s.Flush()
 }
 
 /* ---------------------------------------------------------------- 房间 */
@@ -409,10 +592,45 @@ func (s *Store) roomLocked(name string) *Room {
 func (s *Store) roomOrCreateLocked(name string) *Room {
 	r := s.rooms[name]
 	if r == nil {
-		r = &Room{Students: map[string]*Student{}}
+		r = newRoom()
 		s.rooms[name] = r
 	}
 	return r
+}
+
+// ReadTarget 返回这个房间配置的每轮读数题量（0 表示不限）。
+func (s *Store) ReadTarget(room string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.rooms[room]
+	if r == nil {
+		return defaultReadTarget
+	}
+	return r.ReadTarget
+}
+
+// SetReadTarget 保存老师设置的本堂课读数题量，0 表示不限。老师点一次，同步落盘。
+func (s *Store) SetReadTarget(room string, n int) error {
+	if n < 0 || n > readTargetMax {
+		return ErrBadReadTarget
+	}
+	s.mu.Lock()
+	if _, ok := s.users[room]; !ok {
+		s.mu.Unlock()
+		return ErrUnknownTeacher
+	}
+	r := s.roomOrCreateLocked(room)
+	changed := r.ReadTarget != n
+	r.ReadTarget = n
+	if changed {
+		s.markDirtyLocked()
+	}
+	s.mu.Unlock()
+
+	if !changed {
+		return nil
+	}
+	return s.Flush()
 }
 
 func (s *Store) pushLocked(r *Room, e Event) {
@@ -424,6 +642,8 @@ func (s *Store) pushLocked(r *Room, e Event) {
 
 // Login 按「班级+学号」优先、其次「班级+姓名」复用已有记录，
 // 这样同一学生换手机重新签到不会变成两个人，同班重名的学生填了学号也不会被合并。
+//
+// 只改内存并置 dirty，落盘交给后台合并刷新：几十人同时扫码时不再排队等磁盘。
 func (s *Store) Login(room, class, no, name string) (sid string, isNew bool, err error) {
 	now := nowMS()
 	s.mu.Lock()
@@ -432,7 +652,7 @@ func (s *Store) Login(room, class, no, name string) (sid string, isNew bool, err
 	if _, ok := s.users[room]; !ok {
 		return "", false, ErrUnknownTeacher
 	}
-	r := s.roomLocked(room)
+	r := s.roomOrCreateLocked(room)
 
 	for k, st := range r.Students {
 		if st.Class != class {
@@ -442,12 +662,14 @@ func (s *Store) Login(room, class, no, name string) (sid string, isNew bool, err
 			if st.No == no {
 				st.Name = name
 				st.LastActive = now
+				s.markDirtyLocked()
 				return k, false, nil
 			}
 			continue
 		}
 		if st.No == "" && st.Name == name {
 			st.LastActive = now
+			s.markDirtyLocked()
 			return k, false, nil
 		}
 	}
@@ -467,14 +689,12 @@ func (s *Store) Login(room, class, no, name string) (sid string, isNew bool, err
 	}
 	r.Students[sid] = st
 
-	if err := s.saveLocked(); err != nil {
-		return sid, true, err
-	}
 	who := name
 	if no != "" {
 		who = no + " " + name
 	}
 	s.pushLocked(r, Event{Kind: "join", Text: fmt.Sprintf("%s %s 扫码签到", class, who), TS: now})
+	s.markDirtyLocked()
 	return sid, true, nil
 }
 
@@ -489,6 +709,8 @@ func (s *Store) newSIDLocked(r *Room) string {
 
 // Report 合并一次学生上报。进度只进不退，成绩与错因取最大值：
 // 学生换手机后本地计数从零开始，也不会把服务器上的成绩冲掉。
+//
+// 和 Login 一样只在锁内改内存，落盘走后台合并刷新。
 func (s *Store) Report(room, sid string, p *Progress, rd *ReadStats, reasons map[string]int) ([]Event, error) {
 	now := nowMS()
 	s.mu.Lock()
@@ -497,10 +719,7 @@ func (s *Store) Report(room, sid string, p *Progress, rd *ReadStats, reasons map
 	if _, ok := s.users[room]; !ok {
 		return nil, ErrUnknownTeacher
 	}
-	r := s.roomLocked(room)
-	if r == nil {
-		return nil, ErrUnknownSID
-	}
+	r := s.roomOrCreateLocked(room)
 	st, ok := r.Students[sid]
 	if !ok {
 		return nil, ErrUnknownSID
@@ -547,26 +766,27 @@ func (s *Store) Report(room, sid string, p *Progress, rd *ReadStats, reasons map
 	}
 
 	st.LastActive = now
-	if err := s.saveLocked(); err != nil {
-		return events, err
-	}
 	for _, e := range events {
 		s.pushLocked(r, e)
 	}
+	s.markDirtyLocked()
 	return events, nil
 }
 
-// Reset 清空某个房间的全部数据，不影响别的老师。
+// Reset 清空某个房间的全部数据，不影响别的老师。保留本堂课的题量配置。
 func (s *Store) Reset(room string) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if _, ok := s.users[room]; !ok {
+		s.mu.Unlock()
 		return ErrUnknownTeacher
 	}
-	s.rooms[room] = s.roomOrCreateLocked(room)
-	s.rooms[room].Students = map[string]*Student{}
-	s.rooms[room].Events = nil
-	return s.saveLocked()
+	r := s.roomOrCreateLocked(room)
+	r.Students = map[string]*Student{}
+	r.Events = nil
+	s.markDirtyLocked()
+	s.mu.Unlock()
+
+	return s.Flush()
 }
 
 /* ---------------------------------------------------------------- 聚合 */
@@ -580,11 +800,14 @@ type BoardStudent struct {
 	Done       int      `json:"done"`
 	Total      int      `json:"total"`
 	Right      int      `json:"right"`
+	Wrong      int      `json:"wrong"`
 	Best       int      `json:"best"`
 	Rate       int      `json:"rate"`
 	Active     bool     `json:"active"`
 	LastActive int64    `json:"last_active"`
 	LoginAt    int64    `json:"login_at"`
+	// Reasons 是这个学生七类错因各自的累计次数，老师可以点开看完整明细。
+	Reasons map[string]int `json:"reasons"`
 }
 
 type BoardClass struct {
@@ -604,6 +827,7 @@ type Board struct {
 	Finished     int            `json:"finished"`
 	AvgRate      int            `json:"avg_rate"`
 	TotalAnswers int            `json:"total_answers"`
+	ReadTarget   int            `json:"read_target"`
 	Reasons      map[string]int `json:"reasons"`
 	Classes      []BoardClass   `json:"classes"`
 	Students     []BoardStudent `json:"students"`
@@ -618,13 +842,14 @@ func (s *Store) Board(room string) Board {
 	defer s.mu.Unlock()
 
 	b := Board{
-		OK:       true,
-		Teacher:  room,
-		Reasons:  map[string]int{},
-		Students: make([]BoardStudent, 0),
-		Classes:  make([]BoardClass, 0),
-		Events:   make([]Event, 0),
-		TS:       now,
+		OK:         true,
+		Teacher:    room,
+		ReadTarget: defaultReadTarget,
+		Reasons:    map[string]int{},
+		Students:   make([]BoardStudent, 0),
+		Classes:    make([]BoardClass, 0),
+		Events:     make([]Event, 0),
+		TS:         now,
 	}
 	for _, k := range reasonKeys {
 		b.Reasons[k] = 0
@@ -634,6 +859,7 @@ func (s *Store) Board(room string) Board {
 	if r == nil {
 		return b
 	}
+	b.ReadTarget = r.ReadTarget
 
 	classes := map[string]*BoardClass{}
 	for sid, st := range r.Students {
@@ -650,14 +876,28 @@ func (s *Store) Board(room string) Board {
 			b.Finished++
 		}
 		b.TotalAnswers += st.Read.Total
+
+		// 每个学生的七类错因明细：看板上要能直接定位到个人。
+		reasons := make(map[string]int, len(reasonKeys))
+		wrong := 0
 		for _, k := range reasonKeys {
-			b.Reasons[k] += st.Reasons[k]
+			n := st.Reasons[k]
+			reasons[k] = n
+			wrong += n
+			b.Reasons[k] += n
 		}
+		// 错题数优先按「答题数 - 答对数」算；错因计数更大时取错因累加，
+		// 防止学生只上报错因没上报成绩时看板显示成 0。
+		if answeredWrong := st.Read.Total - st.Read.Right; answeredWrong > wrong {
+			wrong = answeredWrong
+		}
+
 		b.Students = append(b.Students, BoardStudent{
 			SID: sid, No: st.No, Name: st.Name, Class: st.Class,
 			Progress: st.Progress, Done: done,
-			Total: st.Read.Total, Right: st.Read.Right, Best: st.Read.Best,
+			Total: st.Read.Total, Right: st.Read.Right, Wrong: wrong, Best: st.Read.Best,
 			Rate: rate, Active: active, LastActive: st.LastActive, LoginAt: st.LoginAt,
+			Reasons: reasons,
 		})
 
 		c := classes[st.Class]

@@ -63,6 +63,16 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
 .sitem span{font-size:12px;color:#64748b;}
 
 .side-btns{display:grid;gap:8px;}
+
+/* ---------- 课堂设置 ---------- */
+.setcard{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:11px 12px;}
+.set-t{font-size:12px;font-weight:700;color:#334155;margin-bottom:7px;}
+.set-sel{width:100%;padding:9px 10px;border:1.5px solid #e2e8f0;border-radius:10px;font-size:13px;font-family:inherit;background:#fff;color:#1e293b;cursor:pointer;}
+.set-sel:focus{outline:none;border-color:#93c5fd;}
+.set-sel:disabled{opacity:.6;cursor:progress;}
+.set-hint{font-size:11px;color:#94a3b8;margin-top:6px;line-height:1.5;}
+.set-hint.ok{color:#15803d;}
+.set-hint.bad{color:#b91c1c;}
 .btn{border:none;border-radius:12px;padding:11px 14px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;transition:transform .12s,filter .2s;}
 .btn:active{transform:scale(.97);}
 .btn:disabled{opacity:.6;cursor:not-allowed;}
@@ -88,10 +98,11 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
 .ph h2{margin:0;font-size:15.5px;font-weight:800;}
 .ph .mut{font-size:12.5px;color:#64748b;}
 
-.wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:10px;align-content:start;flex:1;min-height:0;overflow-y:auto;padding-right:4px;}
+.wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(208px,1fr));gap:10px;align-content:start;flex:1;min-height:0;overflow-y:auto;padding-right:4px;}
 .wall::-webkit-scrollbar,.feed::-webkit-scrollbar{width:6px;}
 .wall::-webkit-scrollbar-thumb,.feed::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:9px;}
-.stu{border:1px solid #e2e8f0;border-radius:13px;padding:10px 11px;background:#fff;display:flex;align-items:center;gap:9px;transition:border-color .2s;}
+.stu{border:1px solid #e2e8f0;border-radius:13px;padding:10px 11px;background:#fff;display:flex;align-items:center;gap:9px;transition:border-color .2s;cursor:pointer;}
+.stu:hover{border-color:#93c5fd;box-shadow:0 8px 20px -16px rgba(29,78,216,.6);}
 .stu.new{animation:flash 1.8s ease-out;}
 @keyframes flash{0%{background:#dbeafe;border-color:#93c5fd;transform:translateY(-8px);opacity:.2;}100%{background:#fff;border-color:#e2e8f0;transform:none;opacity:1;}}
 .stu.all{border-color:#bbf7d0;background:#f7fef9;}
@@ -104,6 +115,8 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
 .stu-dots i{width:8px;height:8px;border-radius:50%;background:#e2e8f0;}
 .stu-dots i.on{background:#22c55e;}
 .stu-rate{font-size:12.5px;font-weight:800;flex:none;}
+/* 有错题的学生：错题数 + 主要错因，老师一眼能扫到 */
+.stu-wrong{font-size:11px;font-weight:700;color:#b91c1c;margin-top:2px;line-height:1.35;word-break:break-word;}
 .r-hi{color:#15803d;}.r-md{color:#c2410c;}.r-lo{color:#b91c1c;}.r-no{color:#94a3b8;font-weight:600;}
 
 .two{display:grid;grid-template-columns:1fr 1.35fr;gap:14px;min-height:0;}
@@ -178,6 +191,18 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
       <div class="sitem"><b id="sOnline">0</b><span>当前在线</span></div>
     </div>
 
+    <div class="setcard">
+      <div class="set-t">本堂课读数题数</div>
+      <select class="set-sel" id="rtSel">
+        <option value="5">每轮 5 题</option>
+        <option value="10">每轮 10 题</option>
+        <option value="15">每轮 15 题</option>
+        <option value="20">每轮 20 题</option>
+        <option value="0">不限题数（自由练习）</option>
+      </select>
+      <div class="set-hint" id="rtHint">学生端下一轮按这个题量走</div>
+    </div>
+
     <div class="side-btns">
       <button class="btn btn-p" id="btnExport">导出成绩 CSV</button>
       <button class="btn btn-d" id="btnReset">清空本堂课数据</button>
@@ -233,10 +258,26 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
   </div>
 </div>
 
+<div class="modal" id="stuModal">
+  <div class="modal-card" style="max-width:480px;">
+    <h3 id="stuName">学生</h3>
+    <p class="mut" id="stuMeta"></p>
+    <div id="stuReasons" style="margin-top:12px;"></div>
+    <div class="modal-btns">
+      <button class="btn btn-g" id="stuClose">关闭</button>
+    </div>
+  </div>
+</div>
+
 <script>
 var REASON_LABEL = {
   dir:'方向判反', nodial:'没读指针偏移', onlydev:'把偏差当尺寸',
   nosmall:'漏读小指针整圈', nobig:'漏读大指针小数', scale:'数量级读错', generic:'其他读数偏差'
+};
+/* 签到墙卡片很窄，用短标签；点开的明细和 TOP 面板仍用全称 */
+var REASON_SHORT = {
+  dir:'方向判反', nodial:'没读偏移', onlydev:'偏差当尺寸',
+  nosmall:'漏读小圈', nobig:'漏读小数', scale:'数量级', generic:'其他偏差'
 };
 var TOKEN_KEY = 'bore_session_token';
 var prevSids = null;
@@ -244,6 +285,10 @@ var qrDone = false;
 var boardTimer = null;
 var token = '';
 var ME = { username:'', role:'', default_pass:false };
+/* 看板最近一次的学生列表，点开错因明细直接查这张表 */
+var lastStudents = {};
+var lastReadTarget = 5;
+var rtBusy = false;
 
 /* 角色：owner（超级管理员）> admin（管普通老师）> user（普通老师） */
 function roleRank(r){ return r === 'owner' ? 3 : (r === 'admin' ? 2 : (r === 'user' ? 1 : 0)); }
@@ -258,6 +303,95 @@ function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {'&':'&a
 function pad(n){ return ('0'+n).slice(-2); }
 function hhmmss(ms){ var d = new Date(ms); return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()); }
 function rateCls(r,total){ if(!total) return 'r-no'; return r>=80?'r-hi':(r>=60?'r-md':'r-lo'); }
+
+/* 从七类错因里挑出次数最多的一类，给签到墙当「主要错因」标签（用短名） */
+function topReason(reasons){
+  if(!reasons) return '';
+  var best = '', n = 0;
+  Object.keys(reasons).forEach(function(k){
+    if(reasons[k] > n){ n = reasons[k]; best = REASON_SHORT[k] || REASON_LABEL[k] || k; }
+  });
+  return best;
+}
+
+/* ---------------- 学生错因明细 ---------------- */
+function openStudent(sid){
+  var s = lastStudents[sid];
+  if(!s) return;
+  $('stuName').textContent = (s.no ? s.no + ' ' : '') + s.name;
+  $('stuMeta').textContent = s.cls + ' · 答题 ' + s.total + ' · 答对 ' + s.right +
+    ' · 错题 ' + s.wrong + ' · 正确率 ' + (s.total ? s.rate + '%' : '—');
+
+  var reasons = s.reasons || {};
+  var max = 0;
+  Object.keys(reasons).forEach(function(k){ if(reasons[k] > max) max = reasons[k]; });
+  var h = '';
+  Object.keys(REASON_LABEL).forEach(function(k){
+    var n = reasons[k] || 0;
+    var w = max > 0 ? Math.round(n/max*100) : 0;
+    h += '<div class="rz">'+
+           '<div class="rz-top"><span>'+esc(REASON_LABEL[k])+'</span><span>'+n+' 次</span></div>'+
+           '<div class="rz-bar"><i style="width:'+w+'%"></i></div>'+
+         '</div>';
+  });
+  if(max === 0){
+    h += '<p class="mut" style="margin-top:10px;">这个学生还没有错题记录。</p>';
+  }
+  $('stuReasons').innerHTML = h;
+  $('stuModal').style.display = 'flex';
+}
+function closeStudent(){ $('stuModal').style.display = 'none'; }
+
+/* ---------------- 课堂设置：每轮读数题数 ---------------- */
+function syncRtSelect(v){
+  var sel = $('rtSel');
+  if(!sel) return;
+  var s = String(v);
+  var has = false;
+  for(var i=0;i<sel.options.length;i++){ if(sel.options[i].value === s){ has = true; break; } }
+  if(!has){
+    var o = document.createElement('option');
+    o.value = s;
+    o.textContent = (s === '0') ? '不限题数（自由练习）' : ('每轮 ' + s + ' 题');
+    sel.appendChild(o);
+  }
+  sel.value = s;
+}
+function sayRt(text, cls){
+  var el = $('rtHint');
+  if(!el) return;
+  el.textContent = text;
+  el.className = 'set-hint' + (cls ? ' ' + cls : '');
+}
+function saveReadTarget(v){
+  rtBusy = true;
+  $('rtSel').disabled = true;
+  sayRt('保存中…', '');
+  api('/api/settings', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ read_target: v })
+  }).then(function(r){
+    return r.json().catch(function(){ return {}; }).then(function(j){ return { status:r.status, body:j }; });
+  }).then(function(res){
+    rtBusy = false;
+    $('rtSel').disabled = false;
+    if(res.status === 401){ handleExpired(); return; }
+    if(res.status !== 200){
+      sayRt(res.body.msg || '保存失败', 'bad');
+      syncRtSelect(lastReadTarget);
+      return;
+    }
+    lastReadTarget = res.body.read_target;
+    syncRtSelect(lastReadTarget);
+    sayRt(v === 0 ? '已保存：不限题数，学生端下一题生效' : ('已保存：每轮 ' + v + ' 题，学生端下一题生效'), 'ok');
+  }).catch(function(){
+    rtBusy = false;
+    $('rtSel').disabled = false;
+    sayRt('保存失败，检查一下网络', 'bad');
+    syncRtSelect(lastReadTarget);
+  });
+}
 
 /* ---------------- 登录态 ---------------- */
 function getToken(){
@@ -478,7 +612,9 @@ function render(d){
 
   /* 签到墙 */
   var wall = $('wall');
-  $('wallHint').textContent = n ? ('共 ' + n + ' 人') : '等待学生扫码进入…';
+  $('wallHint').textContent = n ? ('共 ' + n + ' 人 · 点学生看错因') : '等待学生扫码进入…';
+  lastStudents = {};
+  students.forEach(function(s){ lastStudents[s.sid] = s; });
   if(!n){
     wall.innerHTML = '<div class="empty">还没有学生签到，把二维码投到大屏上让学生扫码。</div>';
   }else{
@@ -488,11 +624,18 @@ function render(d){
       var all = s.done === 3;
       var sub = esc(s.cls) + ' · 读数 ' + s.total + ' 题';
       var title = (s.no ? esc(s.no) + ' ' : '') + esc(s.name);
-      html += '<div class="stu'+(isNew?' new':'')+(all?' all':'')+'">'+
+      /* 有错题就直接写在卡片上：错几题 + 最主要的错因 */
+      var wrongTxt = '';
+      if(s.wrong > 0){
+        var top = topReason(s.reasons);
+        wrongTxt = '<div class="stu-wrong">错 ' + s.wrong + ' 题' + (top ? ' · ' + esc(top) : '') + '</div>';
+      }
+      html += '<div class="stu'+(isNew?' new':'')+(all?' all':'')+'" data-sid="'+esc(s.sid)+'">'+
                 '<div class="stu-av">'+esc(String(s.name).slice(-1))+'</div>'+
                 '<div class="stu-info">'+
                   '<div class="stu-n">'+title+'</div>'+
                   '<div class="stu-c">'+sub+'</div>'+
+                  wrongTxt+
                 '</div>'+
                 '<div class="stu-dots">'+
                   '<i class="'+(s.progress.struct?'on':'')+'"></i>'+
@@ -503,9 +646,18 @@ function render(d){
               '</div>';
     });
     wall.innerHTML = html;
+    Array.prototype.forEach.call(wall.querySelectorAll('.stu[data-sid]'), function(el){
+      el.onclick = function(){ openStudent(el.getAttribute('data-sid')); };
+    });
   }
   prevSids = {};
   students.forEach(function(s){ prevSids[s.sid] = 1; });
+
+  /* 课堂设置：读数题量跟着服务端走 */
+  if(typeof d.read_target === 'number'){
+    lastReadTarget = d.read_target;
+    if(!rtBusy) syncRtSelect(d.read_target);
+  }
 
   /* 错因：七类全显示，有数据的按次数排序 */
   var reasons = d.reasons || {};
@@ -607,6 +759,15 @@ $('pwdCancel').onclick = closePwd;
 $('pwdOk').onclick = submitPwd;
 $('pwdNew2').addEventListener('keydown', function(e){ if(e.key === 'Enter') submitPwd(); });
 $('pwdModal').addEventListener('click', function(e){ if(e.target === $('pwdModal')) closePwd(); });
+
+$('rtSel').onchange = function(){ saveReadTarget(parseInt(this.value, 10)); };
+$('stuClose').onclick = closeStudent;
+$('stuModal').addEventListener('click', function(e){ if(e.target === $('stuModal')) closeStudent(); });
+document.addEventListener('keydown', function(e){
+  if(e.key !== 'Escape') return;
+  closeStudent();
+  if($('pwdModal').style.display === 'flex') closePwd();
+});
 
 setInterval(function(){
   var d = new Date();

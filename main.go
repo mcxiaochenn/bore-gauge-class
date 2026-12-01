@@ -36,6 +36,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("读取数据文件失败: %v", err)
 	}
+	// 落盘是异步合并的，退出前必须收尾，否则最后几百毫秒的数据会丢。
+	defer store.Close()
 
 	adminUser := env("ADMIN_USER", defaultAdminUser)
 	adminPass := env("ADMIN_PASSWORD", defaultAdminPass)
@@ -85,6 +87,8 @@ func main() {
 		if err := httpSrv.Shutdown(shutdownCtx); err != nil {
 			log.Printf("退出时仍有请求未完成: %v", err)
 		}
+		// 停掉后台刷新协程并做最后一次落盘，相当于优雅 Flush。
+		store.Close()
 	}
 	log.Print("已停止")
 }

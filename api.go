@@ -60,6 +60,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/board", s.handleBoard)
 	mux.HandleFunc("GET /api/export.csv", s.handleExport)
 	mux.HandleFunc("POST /api/reset", s.handleReset)
+	mux.HandleFunc("POST /api/settings", s.handleSettings)
 
 	return securityHeaders(s.withCORS(mux))
 }
@@ -502,6 +503,41 @@ func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
+// handleSettings 保存本堂课的课堂设置，目前只有读数练习的每轮题量。
+// read_target = 0 表示不限题数自由练习。
+func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
+	name, _, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		ReadTarget *int `json:"read_target"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", "请求格式不对")
+		return
+	}
+	if req.ReadTarget == nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", "缺少 read_target")
+		return
+	}
+	if err := s.store.SetReadTarget(name, *req.ReadTarget); err != nil {
+		switch {
+		case errors.Is(err, ErrBadReadTarget):
+			writeErr(w, http.StatusBadRequest, "bad_request",
+				fmt.Sprintf("题量只能是 0（不限）到 %d 之间的整数", readTargetMax))
+		case errors.Is(err, ErrUnknownTeacher):
+			writeErr(w, http.StatusNotFound, "unknown_teacher", "账号不存在")
+		default:
+			log.Printf("保存课堂设置落盘失败: %v", err)
+			writeErr(w, http.StatusInternalServerError, "storage", "数据保存失败，请稍后再试")
+		}
+		return
+	}
+	log.Printf("%s 把本轮读数题量设成 %d", name, *req.ReadTarget)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "read_target": *req.ReadTarget})
+}
+
 /* ---------------------------------------------------------------- 学生端 */
 
 func (s *Server) handleStudentLogin(w http.ResponseWriter, r *http.Request) {
@@ -541,8 +577,10 @@ func (s *Server) handleStudentLogin(w http.ResponseWriter, r *http.Request) {
 	if isNew {
 		log.Printf("签到 %s / %s %s -> %s", teacher, class, name, sid)
 	}
+	// read_target 让刚进课堂的学生立刻按老师设置的题量走。
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok": true, "sid": sid, "name": name, "cls": class, "no": no, "teacher": teacher, "is_new": isNew,
+		"ok": true, "sid": sid, "name": name, "cls": class, "no": no, "teacher": teacher,
+		"is_new": isNew, "read_target": s.store.ReadTarget(teacher),
 	})
 }
 
@@ -576,7 +614,10 @@ func (s *Server) handleStudentReport(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	// 顺带回传当前题量：老师中途改了设置，学生端下一次上报（含每分钟心跳）就能跟上。
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "read_target": s.store.ReadTarget(teacher),
+	})
 }
 
 /* ---------------------------------------------------------------- 基础 */

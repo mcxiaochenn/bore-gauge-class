@@ -105,6 +105,8 @@ function logout(){
   progress = { struct:false, zero:false, read:false };
   readStats = { total:0, right:0, streak:0, best:0 };
   readReasons = { dir:0, nodial:0, onlydev:0, nosmall:0, nobig:0, scale:0, generic:0 };
+  resetRound();
+  READ_TARGET = 5;
   STUDENT = { name:'', cls:'', no:'', guest:false };
   NET.sid = null;
   loginNotice = '';
@@ -197,6 +199,9 @@ function syncReport(){
     progress: { struct: progress.struct, zero: progress.zero, read: progress.read },
     read: { total: readStats.total, right: readStats.right, best: readStats.best },
     reasons: readReasons
+  }, function(res){
+    /* 老师中途改了本轮题量，服务端每次上报都会把当前值带回来 */
+    if(res && typeof res.read_target === 'number') applyReadTarget(res.read_target);
   });
 }
 
@@ -395,6 +400,8 @@ function viewLogin(){
         NET.sid = res.sid;
         try{ localStorage.setItem('bore_sid', res.sid); }catch(e){}
       }
+      /* 刚签到就拿老师的题量配置，下一轮直接按它走 */
+      if(res && typeof res.read_target === 'number') applyReadTarget(res.read_target);
       btn.disabled = false; btn.textContent = '签到并开始实训';
       syncReport();
       render('dash');
@@ -782,7 +789,14 @@ function bindOpts(container, list, onRight){
 
 /* ==================== ③ 动态表盘读数 ==================== */
 var BASES = [25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100];
-var cur = null, answered = false, qCount = 0;
+var cur = null, answered = false;
+
+/* 本轮题量：教师端可以按堂课设置，0 表示不限题数自由练习。
+   拿不到配置（没签到 / 离线）时按 5 题执行。 */
+var READ_TARGET = 5;
+var FREE_ROUND = 5;                 // 自由练习时每多少题做一次小结
+var round = { total:0, right:0, reasons:{} };
+
 var REASON_META = {
   dir:    { label:'方向判反（顺−逆+）', color:'#ef4444' },
   nodial: { label:'完全没读指针偏移', color:'#f43f5e' },
@@ -803,6 +817,8 @@ var FEEDBACK_TEXT = {
 };
 
 function viewRead(){
+  /* 上一轮已经结算过，重新进来就开新一轮 */
+  if(round.total >= roundSize()) resetRound();
   app.innerHTML = ''+
   '<div class="wrap">'+
     backBar('动态表盘读数','返回导航',function(){ render('dash'); })+
@@ -814,7 +830,8 @@ function viewRead(){
       '</div>'+
       '<div class="fade-up">'+
         '<div class="card" id="qCard">'+
-          '<div class="between mb"><h2 class="sec">读一读，孔径是多少</h2><span id="qIndex" class="tag">第 1 题</span></div>'+
+          '<div class="between mb"><h2 class="sec">读一读，孔径是多少</h2><span id="qIndex" class="tag">第 1 / 5 题</span></div>'+
+          '<p class="mut mt-s" id="roundHint"></p>'+
           '<p class="mut mt-s" id="qText">基准尺寸为 <b>50.00</b> mm，读出当前示值并算出实际尺寸，精确到 0.01 mm。</p>'+
           '<div class="row mt">'+
             '<span class="mut" style="font-weight:600;">实际尺寸 =</span>'+
@@ -822,13 +839,14 @@ function viewRead(){
             '<span class="mut">mm</span>'+
           '</div>'+
           '<button class="btn btn-primary btn-block mt" id="submitBtn">提交答案</button>'+
-          '<button class="btn btn-ghost btn-block mt-s" id="hintBtn">看读数步骤</button>'+
+          '<button class="btn btn-ghost btn-block mt-s" id="hintBtn" style="display:none;">看读数步骤</button>'+
           '<div id="feedback" class="mt"></div>'+
           '<div id="solution" class="mt" style="display:none;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px;">'+
             '<h3 class="sec" style="font-size:14px;">标准读数步骤</h3>'+
             '<div id="solutionList" class="mt-s mut" style="color:#334155;"></div>'+
           '</div>'+
           '<div class="mt" id="nextWrap" style="display:none;"><button class="btn btn-primary btn-block" id="nextBtn">下一题</button></div>'+
+          '<div id="roundDone" style="display:none;"></div>'+
         '</div>'+
         '<div class="card mt">'+
           '<h3 class="sec">练习统计</h3>'+
@@ -852,6 +870,36 @@ function viewRead(){
   renderReadStats();
   newQuestion();
 }
+/* ---------- 本轮题量 ---------- */
+function roundSize(){ return READ_TARGET > 0 ? READ_TARGET : FREE_ROUND; }
+function resetRound(){ round = { total:0, right:0, reasons:{} }; }
+
+/* 教师端改了题量，学生端在下一次上报 / 心跳的响应里跟上，不打断当前这题 */
+function applyReadTarget(v){
+  var n = parseInt(v, 10);
+  if(isNaN(n) || n < 0) return;
+  if(n === READ_TARGET) return;
+  READ_TARGET = n;
+  if(cur) updateProgressText();
+}
+
+function updateProgressText(){
+  var el = document.getElementById('qIndex');
+  if(!el) return;
+  var pos = round.total + 1;
+  if(READ_TARGET > 0){
+    el.textContent = '第 ' + Math.min(pos, READ_TARGET) + ' / ' + READ_TARGET + ' 题';
+  }else{
+    el.textContent = '第 ' + pos + ' 题 · 自由练习';
+  }
+  var h = document.getElementById('roundHint');
+  if(h){
+    h.innerHTML = READ_TARGET > 0
+      ? '本轮共 <b>' + READ_TARGET + '</b> 题，做完自动生成练习小结。'
+      : '自由练习模式，每 ' + FREE_ROUND + ' 题生成一次练习小结。';
+  }
+}
+
 function newQuestion(){
   var B = BASES[Math.floor(Math.random()*BASES.length)];
   var dir = Math.random()<0.5 ? 1 : -1;
@@ -862,20 +910,29 @@ function newQuestion(){
   var actual = dir>0 ? B-d : B+d;
   actual = Math.round(actual*100)/100;
   cur = { B:B, dir:dir, s:s, g:g, d:d, actual:actual };
-  qCount++; answered = false;
+  answered = false;
 
   var box = document.getElementById('readDial');
   box.innerHTML = dialSVG({ g:g, s:s, dir:dir });
   playDial(box, g, s, dir);
   document.getElementById('basePill').innerHTML = '对零基准 ' + B.toFixed(2) + ' mm';
-  document.getElementById('qIndex').textContent = '第 ' + qCount + ' 题';
   document.getElementById('qText').innerHTML = '基准尺寸为 <b>' + B.toFixed(2) + '</b> mm，读出当前示值并算出实际尺寸，精确到 0.01 mm。';
   var inp = document.getElementById('answer');
   inp.value=''; inp.disabled=false; inp.focus();
   document.getElementById('submitBtn').style.display='';
   document.getElementById('feedback').innerHTML='';
-  document.getElementById('solution').style.display='none';
   document.getElementById('nextWrap').style.display='none';
+  /* 答题之前不给看步骤：按钮和步骤区一起收起来，防止直接抄计算结果 */
+  hideSolution();
+  updateProgressText();
+}
+
+/* 收起「看读数步骤」按钮和步骤区 */
+function hideSolution(){
+  var b = document.getElementById('hintBtn');
+  if(b) b.style.display = 'none';
+  var s = document.getElementById('solution');
+  if(s) s.style.display = 'none';
 }
 function judgeRead(u){
   var c = cur, tol = 0.006;
@@ -933,26 +990,98 @@ function readSubmit(){
 
   var res = judgeRead(u);
   readStats.total++;
+  round.total++;
   var fb = document.getElementById('feedback');
   if(res.ok){
     readStats.right++; readStats.streak++;
+    round.right++;
     if(readStats.streak > readStats.best) readStats.best = readStats.streak;
     fb.innerHTML = '<div class="fb ok"><b>读数正确</b><br>实际尺寸 <b>' + cur.actual.toFixed(2) + ' mm</b>。' +
       (cur.s!==0 ? '小指针整圈 ' + Math.abs(cur.s) + ' mm，' : '') +
       '大指针 ' + cur.g + ' 格（' + (cur.g*0.01).toFixed(2) + ' mm），大指针' + (cur.dir>0?'顺时针':'逆时针') + '偏离零位，' +
       (cur.dir>0?'基准尺寸减去':'基准尺寸加上') + '偏移量。</div>';
+    /* 答对就只给答对反馈，不展开标准读数步骤 */
+    hideSolution();
   }else{
     readStats.streak = 0; readReasons[res.key]++;
+    round.reasons[res.key] = (round.reasons[res.key] || 0) + 1;
     fb.innerHTML = '<div class="fb bad"><b>读数不对，再看看表盘</b><br>' + FEEDBACK_TEXT[res.key] +
       '<br><span class="mut" style="color:#7f1d1d;">你的答案：<b>' + esc(raw) + '</b> mm　正确答案：<b>' + cur.actual.toFixed(2) + ' mm</b></span></div>';
+    /* 答错才开放「标准读数步骤」，并直接展开，方便对着错因复盘 */
+    var hint = document.getElementById('hintBtn');
+    if(hint) hint.style.display = '';
+    showSolution();
   }
   inp.disabled = true;
   document.getElementById('submitBtn').style.display='none';
-  document.getElementById('nextWrap').style.display='';
-  document.getElementById('nextBtn').onclick = newQuestion;
-  showSolution();
   renderReadStats();
+
+  if(round.total >= roundSize()){
+    finishRound();
+  }else{
+    document.getElementById('nextWrap').style.display='';
+    document.getElementById('nextBtn').onclick = newQuestion;
+    syncReport();
+  }
+}
+
+/* 本轮做完：出结算卡片，这时才把 progress.read 置真并上报 */
+function finishRound(){
+  document.getElementById('nextWrap').style.display = 'none';
+  progress.read = true;
+  saveProgress();
+  renderRoundDone();
   syncReport();
+}
+
+function renderRoundDone(){
+  var box = document.getElementById('roundDone');
+  if(!box) return;
+  var t = round.total, r = round.right;
+  var p = t>0 ? Math.round(r/t*100) : 0;
+  var keys = Object.keys(round.reasons).filter(function(k){ return round.reasons[k] > 0; });
+  keys.sort(function(a,b){ return round.reasons[b]-round.reasons[a]; });
+
+  var tags = '';
+  if(!keys.length){
+    tags = '<p class="mut mt-s">本轮没有错题，读数方法已经稳了。</p>';
+  }else{
+    tags = '<p class="mt-s">';
+    keys.forEach(function(k){
+      tags += '<span class="tag hot">' + REASON_META[k].label + ' × ' + round.reasons[k] + '</span>';
+    });
+    tags += '</p>';
+  }
+  var allPct = readStats.total>0 ? Math.round(readStats.right/readStats.total*100) : 0;
+
+  box.innerHTML = ''+
+    '<div class="fb ' + (p>=80?'ok':'warn') + '">'+
+      '<b>本轮完成 · 共 ' + t + ' 题</b><br>'+
+      '答对 <b>' + r + '</b> 题，正确率 <b>' + p + '%</b>'+
+    '</div>'+
+    '<h3 class="sec mt">本轮错因汇总</h3>'+
+    tags+
+    '<button class="btn btn-primary btn-block mt" id="roundAgain">再来一轮</button>'+
+    '<p class="mut mt-s" style="text-align:center;">本机累计已答 ' + readStats.total + ' 题 · 正确率 ' + allPct + '%</p>';
+  box.style.display = '';
+  document.getElementById('roundAgain').onclick = function(){
+    box.style.display = 'none';
+    startNewRound();
+  };
+}
+
+/* 开新一轮。老师可能刚改过题量，先问一次服务端；网络慢就不等，最多等 500ms。 */
+function startNewRound(){
+  resetRound();
+  var started = false;
+  function go(){ if(started) return; started = true; newQuestion(); }
+  if(!NET.on || !NET.sid || !STUDENT.name || STUDENT.guest){ go(); return; }
+  var timer = setTimeout(go, 500);
+  apiPost('/api/report', { teacher: TEACHER, sid: NET.sid }, function(res){
+    if(res && typeof res.read_target === 'number') applyReadTarget(res.read_target);
+    clearTimeout(timer);
+    go();
+  });
 }
 function renderReadStats(){
   var t = readStats.total, r = readStats.right;
@@ -980,7 +1109,6 @@ function renderReadStats(){
     });
     box.innerHTML = h;
   }
-  if(t>0 && !progress.read){ progress.read = true; saveProgress(); }
 }
 
 /* ==================== 学习报告 ==================== */
@@ -1055,10 +1183,12 @@ function backBar(title, backText, onBack){
   render('login');
 })();
 
-/* 心跳：让教师端看板知道学生在课堂里 */
+/* 心跳：让教师端看板知道学生在课堂里（顺带把老师改过的题量取回来） */
 setInterval(function(){
   if(NET.on && NET.sid && STUDENT.name && !STUDENT.guest){
-    apiPost('/api/report', { sid: NET.sid });
+    apiPost('/api/report', { teacher: TEACHER, sid: NET.sid }, function(res){
+      if(res && typeof res.read_target === 'number') applyReadTarget(res.read_target);
+    });
   }
 }, 60000);
 </script>

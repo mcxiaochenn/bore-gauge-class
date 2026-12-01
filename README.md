@@ -50,6 +50,14 @@ https://<前端域名>/student.html?t=<base64url(老师账号名)>
 - `t` 只是命名空间，不是凭据：服务端解出账号名后会校验账号是否存在，不存在直接 `404 unknown_teacher`，学生端显示「二维码无效」。
 - 不带 `t` 打开学生页会直接提示「请扫描老师提供的二维码」，不渲染签到表单。
 
+## 读数练习的一轮
+
+- 老师在左侧「本堂课读数题数」选题量（5 / 10 / 15 / 20，或 `0` = 不限题数自由练习），默认 **5 题**；保存后学生端下一轮就按新题量走。
+- 学生端顶部显示「第 N / M 题」，答满一轮进入结算卡片：本轮题数、答对数、正确率、错因汇总，以及「再来一轮」。
+- **答错才给标准读数步骤**：答题前「看读数步骤」按钮和步骤区都是收起的；答对只给答对反馈；答错才展开步骤（还能自己收起）。
+- 只有做完一轮才算这一个模块完成，才上报 `progress.read`——防止学生答一题就显示完成。
+- 老师看板的签到墙上，有错题的学生直接显示「错 N 题 · 主要错因」，点开是该生七类错因完整个数。
+
 ## 后端
 
 ```bash
@@ -118,11 +126,12 @@ frontend/
 | POST | `/api/users` | Bearer+owner/admin | `{username,password,role}`；owner 可建 admin/user，admin 只能建 user |
 | POST | `/api/users/delete` | Bearer+owner/admin | `{username}`；不能删自己、不能删 owner，admin 只能删 user |
 | POST | `/api/users/password` | Bearer+owner/admin | `{username,password}` 重置他人密码，目标会被踢下线 |
-| GET | `/api/board` | Bearer | 只看自己的房间 |
+| GET | `/api/board` | Bearer | 只看自己的房间，含 `read_target` 和每个学生的 `wrong`/`reasons` |
 | GET | `/api/export.csv` | Bearer | 只导自己的房间，带 UTF-8 BOM |
-| POST | `/api/reset` | Bearer | 只清自己的房间 |
-| POST | `/api/login` | 无 | 学生签到：`{teacher,cls,no,name}` |
-| POST | `/api/report` | 无 | 学生上报：`{teacher,sid,progress,read,reasons}` |
+| POST | `/api/reset` | Bearer | 只清自己的房间（保留题量配置） |
+| POST | `/api/settings` | Bearer | `{read_target}` 本堂课读数题量：`0` 不限，其它为每轮题数（默认 5） |
+| POST | `/api/login` | 无 | 学生签到：`{teacher,cls,no,name}`，返回 `sid` 与当前 `read_target` |
+| POST | `/api/report` | 无 | 学生上报：`{teacher,sid,progress,read,reasons}`，回传当前 `read_target` |
 | GET | `/api/ping` | 无 | 连通性探测 |
 | GET | `/healthz` | 无 | 容器健康检查 |
 
@@ -132,15 +141,19 @@ frontend/
 
 ## 数据
 
-- 全部状态在 `DATA_FILE`，单文件 JSON（`version: 3` = 三级角色的账号表 + 房间表），写入走「临时文件 + rename」原子替换，每次覆盖前留一份 `.bak`。
+- 全部状态在 `DATA_FILE`，单文件 JSON（`version: 4` = 三级角色账号表 + 房间表 + 每房间 `read_target`），写入走「临时文件 + rename」原子替换，每次覆盖前留一份 `.bak`。
+- **写入是异步合并的**：学生签到 / 上报只在锁里改内存并置 dirty，后台每 500ms 合并落盘一次（深拷贝快照在锁内，序列化和磁盘 I/O 在锁外）。50~100 人同时提交不会互相排队等磁盘。进程收到退出信号时先 `Shutdown` 再 flush，最后这几百毫秒的数据不会丢。
+- 账号类低频操作（建号、删号、改密码、清空、改题量）仍然同步落盘，接口返回即代表已写盘。
 - 文件损坏时**服务拒绝启动并报错**，不会静默清空。
-- 自动迁移：v1（扁平学生表）→ 学生归到 `admin` 房间；v2（`is_admin` 两档）→ 原管理员升成 `owner`，其余变 `user`。
+- 自动迁移：v1（扁平学生表）→ 学生归到 `admin` 房间；v2（`is_admin` 两档）→ 原管理员升成 `owner`，其余变 `user`；v3 → 每个房间补默认题量 5（老文件没有这个字段，不会被误当成「不限」）。
 - 换班上课：老师点「清空本堂课数据」，只清自己房间。学生端会提示重新签到，本机进度保留并自动补传。
 - 备份：`docker run --rm -v bore-gauge-class_class-data:/d -v $PWD:/b alpine cp /d/data.json /b/`
 
 ## 镜像
 
-GitHub Actions 跑 `go vet` + `go test` + 构建镜像，推送到 `ghcr.io/mcxiaochenn/bore-gauge-class`。
+GitHub Actions 跑 `go vet` + `go test -race` + 构建镜像，推送到 `ghcr.io/mcxiaochenn/bore-gauge-class`。
+
+> `-race` 需要 cgo。本地是 Windows 且没装 gcc，所以并发 race 验证放在 CI（ubuntu 自带 gcc）里跑；本地跑 `go test ./...` 即可。
 
 GHCR 的包**默认私有**，第一次要去 `Settings → Packages` 把可见性改成 Public。
 
