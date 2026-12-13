@@ -586,11 +586,12 @@ func (s *Server) handleStudentLogin(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleStudentReport(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Teacher  string         `json:"teacher"`
-		SID      string         `json:"sid"`
-		Progress *Progress      `json:"progress"`
-		Read     *ReadStats     `json:"read"`
-		Reasons  map[string]int `json:"reasons"`
+		Teacher   string         `json:"teacher"`
+		SID       string         `json:"sid"`
+		Progress  *Progress      `json:"progress"`
+		PreAnswer string         `json:"pre_answer"`
+		Read      *ReadStats     `json:"read"`
+		Reasons   map[string]int `json:"reasons"`
 	}
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "请求格式不对")
@@ -601,8 +602,9 @@ func (s *Server) handleStudentReport(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "缺少班级标识或 sid")
 		return
 	}
+	preAnswer := clip(req.PreAnswer, 200)
 
-	if _, err := s.store.Report(teacher, req.SID, req.Progress, req.Read, req.Reasons); err != nil {
+	if _, err := s.store.Report(teacher, req.SID, req.Progress, req.Read, req.Reasons, preAnswer); err != nil {
 		switch {
 		case errors.Is(err, ErrUnknownTeacher):
 			writeErr(w, http.StatusNotFound, "unknown_teacher", "二维码已失效，请重新扫描老师提供的二维码")

@@ -61,6 +61,8 @@ var (
 	}
 
 	moduleLabels = map[string]string{
+		"pre":    "课前预习",
+		"video":  "课中视频",
 		"struct": "结构认知",
 		"zero":   "模拟调零",
 		"read":   "读数练习",
@@ -84,7 +86,11 @@ var (
 	errStoreClosed = errors.New("store closed")
 )
 
+const totalModules = 5
+
 type Progress struct {
+	Pre    bool `json:"pre"`
+	Video  bool `json:"video"`
 	Struct bool `json:"struct"`
 	Zero   bool `json:"zero"`
 	Read   bool `json:"read"`
@@ -92,7 +98,7 @@ type Progress struct {
 
 func (p Progress) Count() int {
 	n := 0
-	for _, v := range []bool{p.Struct, p.Zero, p.Read} {
+	for _, v := range []bool{p.Pre, p.Video, p.Struct, p.Zero, p.Read} {
 		if v {
 			n++
 		}
@@ -114,6 +120,7 @@ type Student struct {
 	LoginAt    int64          `json:"login_at"`
 	LastActive int64          `json:"last_active"`
 	Progress   Progress       `json:"progress"`
+	PreAnswer  string         `json:"pre_answer,omitempty"`
 	Read       ReadStats      `json:"read"`
 	Reasons    map[string]int `json:"reasons"`
 }
@@ -711,7 +718,7 @@ func (s *Store) newSIDLocked(r *Room) string {
 // 学生换手机后本地计数从零开始，也不会把服务器上的成绩冲掉。
 //
 // 和 Login 一样只在锁内改内存，落盘走后台合并刷新。
-func (s *Store) Report(room, sid string, p *Progress, rd *ReadStats, reasons map[string]int) ([]Event, error) {
+func (s *Store) Report(room, sid string, p *Progress, rd *ReadStats, reasons map[string]int, preAnswer string) ([]Event, error) {
 	now := nowMS()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -727,6 +734,16 @@ func (s *Store) Report(room, sid string, p *Progress, rd *ReadStats, reasons map
 
 	var events []Event
 	if p != nil {
+		if p.Pre && !st.Progress.Pre {
+			st.Progress.Pre = true
+			events = append(events, Event{Kind: "module", TS: now,
+				Text: fmt.Sprintf("%s 完成「%s」", st.Name, moduleLabels["pre"])})
+		}
+		if p.Video && !st.Progress.Video {
+			st.Progress.Video = true
+			events = append(events, Event{Kind: "module", TS: now,
+				Text: fmt.Sprintf("%s 完成「%s」", st.Name, moduleLabels["video"])})
+		}
 		if p.Struct && !st.Progress.Struct {
 			st.Progress.Struct = true
 			events = append(events, Event{Kind: "module", TS: now,
@@ -742,6 +759,9 @@ func (s *Store) Report(room, sid string, p *Progress, rd *ReadStats, reasons map
 			events = append(events, Event{Kind: "module", TS: now,
 				Text: fmt.Sprintf("%s 完成「%s」", st.Name, moduleLabels["read"])})
 		}
+	}
+	if preAnswer != "" {
+		st.PreAnswer = preAnswer
 	}
 
 	if rd != nil {
@@ -797,6 +817,7 @@ type BoardStudent struct {
 	Name       string   `json:"name"`
 	Class      string   `json:"cls"`
 	Progress   Progress `json:"progress"`
+	PreAnswer  string   `json:"pre_answer,omitempty"`
 	Done       int      `json:"done"`
 	Total      int      `json:"total"`
 	Right      int      `json:"right"`
@@ -872,7 +893,7 @@ func (s *Store) Board(room string) Board {
 		if active {
 			b.Online++
 		}
-		if done == 3 {
+		if done == totalModules {
 			b.Finished++
 		}
 		b.TotalAnswers += st.Read.Total
@@ -894,7 +915,7 @@ func (s *Store) Board(room string) Board {
 
 		b.Students = append(b.Students, BoardStudent{
 			SID: sid, No: st.No, Name: st.Name, Class: st.Class,
-			Progress: st.Progress, Done: done,
+			Progress: st.Progress, PreAnswer: st.PreAnswer, Done: done,
 			Total: st.Read.Total, Right: st.Read.Right, Wrong: wrong, Best: st.Read.Best,
 			Rate: rate, Active: active, LastActive: st.LastActive, LoginAt: st.LoginAt,
 			Reasons: reasons,
@@ -906,7 +927,7 @@ func (s *Store) Board(room string) Board {
 			classes[st.Class] = c
 		}
 		c.Count++
-		if done == 3 {
+		if done == totalModules {
 			c.Done3++
 		}
 		c.Total += st.Read.Total
@@ -959,7 +980,7 @@ func (s *Store) CSV(room string) []byte {
 
 	var b strings.Builder
 	b.WriteString("\ufeff")
-	b.WriteString("班级,学号,姓名,签到时间,结构认知,模拟调零,读数练习,答题数,答对数,正确率,最长连对")
+	b.WriteString("班级,学号,姓名,签到时间,课前预习,课前简答,课中视频,结构认知,模拟调零,读数练习,答题数,答对数,正确率,最长连对")
 	for _, k := range reasonKeys {
 		b.WriteString(",")
 		b.WriteString(reasonLabels[k])
@@ -975,6 +996,9 @@ func (s *Store) CSV(room string) []byte {
 		b.WriteString(csvCell(st.No) + ",")
 		b.WriteString(csvCell(st.Name) + ",")
 		b.WriteString(csvCell(fmtTS(st.LoginAt)) + ",")
+		b.WriteString(csvCell(done(st.Progress.Pre)) + ",")
+		b.WriteString(csvCell(st.PreAnswer) + ",")
+		b.WriteString(csvCell(done(st.Progress.Video)) + ",")
 		b.WriteString(csvCell(done(st.Progress.Struct)) + ",")
 		b.WriteString(csvCell(done(st.Progress.Zero)) + ",")
 		b.WriteString(csvCell(done(st.Progress.Read)) + ",")

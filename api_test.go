@@ -819,7 +819,67 @@ func TestExportCSVIsScoped(t *testing.T) {
 	if !strings.Contains(text, "赵六") || !strings.Contains(text, "机械2451") {
 		t.Fatalf("CSV 没有这个学生的数据: %s", text)
 	}
-	if !strings.Contains(text, "班级,学号,姓名") {
+	if !strings.Contains(text, "班级,学号,姓名,签到时间,课前预习,课前简答,课中视频") {
 		t.Fatalf("CSV 表头不对: %s", text)
+	}
+}
+
+func TestPreAndVideoProgressAndCSV(t *testing.T) {
+	_, ts := newTestAPI(t)
+	adminTok := loginAs(t, ts, "admin", testAdminPass)
+
+	code, loginBody := call(t, ts, "POST", "/api/login", "", map[string]any{
+		"teacher": "admin", "cls": "数控2401", "no": "08", "name": "周明",
+	})
+	if code != 200 {
+		t.Fatalf("签到失败: %d %v", code, loginBody)
+	}
+	sid, _ := loginBody["sid"].(string)
+
+	// 先只报课前与课中视频，不应算全完成
+	code, _ = call(t, ts, "POST", "/api/report", "", map[string]any{
+		"teacher":    "admin",
+		"sid":        sid,
+		"progress":   map[string]bool{"pre": true, "video": true},
+		"pre_answer": "=百分表、表杆、测头、定心桥",
+	})
+	if code != 200 {
+		t.Fatalf("上报失败: %d", code)
+	}
+	_, b1 := call(t, ts, "GET", "/api/board", adminTok, nil)
+	if got := int(b1["finished"].(float64)); got != 0 {
+		t.Fatalf("仅完成 2 项不应算全完成，实际 finished=%d", got)
+	}
+
+	// 补齐其余 3 项，共 5 项全完成
+	code, _ = call(t, ts, "POST", "/api/report", "", map[string]any{
+		"teacher":  "admin",
+		"sid":      sid,
+		"progress": map[string]bool{"pre": true, "video": true, "struct": true, "zero": true, "read": true},
+	})
+	if code != 200 {
+		t.Fatalf("二次上报失败: %d", code)
+	}
+	_, b2 := call(t, ts, "GET", "/api/board", adminTok, nil)
+	if got := int(b2["finished"].(float64)); got != 1 {
+		t.Fatalf("5 项全完成应 finished=1，实际 %d", got)
+	}
+	studentsOut := b2["students"].([]any)
+	stu := studentsOut[0].(map[string]any)
+	if got, _ := stu["pre_answer"].(string); got != "=百分表、表杆、测头、定心桥" {
+		t.Fatalf("pre_answer 不对: %q", got)
+	}
+
+	// 导出 CSV 必须包含新列并对公式前缀做中和
+	req, _ := http.NewRequest("GET", ts.URL+"/api/export.csv", nil)
+	req.Header.Set("Authorization", "Bearer "+adminTok)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	text := string(mustReadAll(t, resp.Body))
+	if !strings.Contains(text, "'=百分表、表杆、测头、定心桥") {
+		t.Fatalf("课前简答未导出或未中和公式注入: %s", text)
 	}
 }
