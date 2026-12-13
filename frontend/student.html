@@ -74,6 +74,32 @@ table.tb{width:100%;border-collapse:collapse;font-size:13.5px;}
 table.tb th,table.tb td{text-align:left;padding:8px 6px;border-bottom:1px solid #f1f5f9;}
 table.tb th{color:#64748b;font-weight:600;}
 .linkbtn{background:none;border:none;color:#1d4ed8;font-weight:600;cursor:pointer;font-size:14px;padding:6px 2px;font-family:inherit;}
+.stage-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:20px 0 10px;}
+.stage-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;font-size:12.5px;font-weight:800;letter-spacing:.02em;}
+.stage-pill.pre{background:#f3e8ff;color:#6d28d9;border:1px solid #ddd6fe;}
+.stage-pill.mid{background:#dbeafe;color:#1d4ed8;border:1px solid #bfdbfe;}
+.stage-pill.post{background:#fef3c7;color:#b45309;border:1px solid #fde68a;}
+.mod.locked{background:#f8fafc;border-style:dashed;border-color:#cbd5e1;opacity:.88;}
+.mod.locked:hover{transform:none;box-shadow:none;border-color:#cbd5e1;}
+.mod.post-ready{background:linear-gradient(135deg,#fffbeb,#f0fdf4);border-color:#86efac;box-shadow:0 10px 24px -16px rgba(22,163,74,.5);}
+.mod.post-ready:hover{border-color:#22c55e;}
+.video-box{background:#0f172a;border-radius:14px;overflow:hidden;border:1px solid #cbd5e1;}
+.video-box video{display:block;width:100%;max-height:460px;background:#000;}
+.drawing-wrap{border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;background:#fff;cursor:zoom-in;position:relative;}
+.drawing-wrap img{display:block;width:100%;height:auto;}
+.drawing-tip{position:absolute;right:10px;bottom:10px;background:rgba(15,23,42,.72);color:#fff;font-size:12px;padding:4px 10px;border-radius:999px;pointer-events:none;}
+.lightbox{position:fixed;inset:0;background:rgba(15,23,42,.88);z-index:999;display:flex;align-items:center;justify-content:center;padding:18px;cursor:zoom-out;}
+.lightbox img{max-width:100%;max-height:92vh;border-radius:10px;box-shadow:0 20px 50px rgba(0,0,0,.5);background:#fff;}
+.tol{display:inline-flex;flex-direction:column;font-size:.68em;line-height:1.05;vertical-align:middle;margin:0 2px;font-weight:700;}
+textarea.inp{width:100%;padding:12px 14px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:15px;font-family:inherit;line-height:1.6;resize:vertical;min-height:96px;color:#1e293b;}
+textarea.inp:focus{outline:none;border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,.14);}
+.post-hero{background:linear-gradient(135deg,#15803d,#0d9488 52%,#2563eb);color:#fff;border-radius:20px;padding:28px 22px;text-align:center;position:relative;overflow:hidden;box-shadow:0 18px 36px -18px rgba(21,128,61,.55);}
+.post-hero h1{font-size:24px;font-weight:900;margin:10px 0 8px;letter-spacing:-.3px;}
+@media(min-width:768px){.post-hero h1{font-size:32px;}}
+.post-hero p{margin:6px auto 0;max-width:540px;font-size:15px;color:#ecfdf5;}
+.post-medal{width:72px;height:72px;margin:0 auto;border-radius:50%;background:rgba(255,255,255,.18);border:2px solid rgba(255,255,255,.42);display:grid;place-items:center;font-size:34px;}
+.check-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));}
+.check-item{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-size:13.5px;font-weight:700;}
 </style>
 </head>
 <body>
@@ -82,29 +108,49 @@ table.tb th{color:#64748b;font-weight:600;}
 <script>
 /* ==================== 全局状态 ==================== */
 var app = document.getElementById('app');
-var DEFAULT_PROGRESS = { struct:false, zero:false, read:false };
+var DEFAULT_PROGRESS = { pre:false, video:false, struct:false, zero:false, read:false };
+var DEFAULT_PRE = { videoDone:false, q1Done:false, q1Choice:'', q2Text:'', q2Done:false };
 var progress = loadProgress();
+var preState = loadPreState();
 var STUDENT = loadStudent() || { name:'', cls:'', no:'', guest:false };
 var readStats = { total:0, right:0, streak:0, best:0 };
 var readReasons = { dir:0, nodial:0, onlydev:0, nosmall:0, nobig:0, scale:0, generic:0 };
 var loginNotice = '';
 
 function loadProgress(){
-  try{ var p = JSON.parse(localStorage.getItem('bore_progress')||'null'); return p || Object.assign({},DEFAULT_PROGRESS); }
+  try{ var p = JSON.parse(localStorage.getItem('bore_progress')||'null'); return Object.assign({}, DEFAULT_PROGRESS, p || {}); }
   catch(e){ return Object.assign({},DEFAULT_PROGRESS); }
 }
 function saveProgress(){ try{ localStorage.setItem('bore_progress', JSON.stringify(progress)); }catch(e){} }
+function loadPreState(){
+  try{ var p = JSON.parse(localStorage.getItem('bore_pre')||'null'); return Object.assign({}, DEFAULT_PRE, p || {}); }
+  catch(e){ return Object.assign({}, DEFAULT_PRE); }
+}
+function savePreState(){ try{ localStorage.setItem('bore_pre', JSON.stringify(preState)); }catch(e){} }
 function loadStudent(){ try{ return JSON.parse(localStorage.getItem('bore_student')||'null'); }catch(e){ return null; } }
 function saveStudent(s){ try{ localStorage.setItem('bore_student', JSON.stringify(s)); }catch(e){} }
+function isMidDone(){ return !!(progress.video && progress.struct && progress.zero && progress.read); }
+function isPostUnlocked(){ return !!(progress.pre && isMidDone()); }
+function missingTasks(){
+  var list = [];
+  if(!progress.pre) list.push('课前预习');
+  if(!progress.video) list.push('使用方法教学视频');
+  if(!progress.struct) list.push('结构认知');
+  if(!progress.zero) list.push('模拟调零');
+  if(!progress.read) list.push('动态表盘读数');
+  return list;
+}
 /* 换人：清掉本机身份、进度和成绩，回到签到页。服务器上已上传的数据不受影响。 */
 function logout(){
   if(!confirm('退出当前学生身份？\n\n本机保存的进度、成绩和签到记录会清除；老师那边已收到的不受影响。')) return;
   try{
     localStorage.removeItem('bore_progress');
+    localStorage.removeItem('bore_pre');
     localStorage.removeItem('bore_student');
     localStorage.removeItem('bore_sid');
   }catch(e){}
-  progress = { struct:false, zero:false, read:false };
+  progress = Object.assign({}, DEFAULT_PROGRESS);
+  preState = Object.assign({}, DEFAULT_PRE);
   readStats = { total:0, right:0, streak:0, best:0 };
   readReasons = { dir:0, nodial:0, onlydev:0, nosmall:0, nobig:0, scale:0, generic:0 };
   resetRound();
@@ -198,7 +244,14 @@ function syncReport(){
   apiPost('/api/report', {
     teacher: TEACHER,
     sid: NET.sid,
-    progress: { struct: progress.struct, zero: progress.zero, read: progress.read },
+    progress: {
+      pre: progress.pre,
+      video: progress.video,
+      struct: progress.struct,
+      zero: progress.zero,
+      read: progress.read
+    },
+    pre_answer: preState.q2Text || '',
     read: { total: readStats.total, right: readStats.right, best: readStats.best },
     reasons: readReasons
   }, function(res){
@@ -515,13 +568,30 @@ function playDial(box, g, s, dir){
 }
 
 /* ==================== 路由 ==================== */
+function closeLightbox(){
+  var lb = document.getElementById('imgLightbox');
+  if(lb) lb.remove();
+}
+function openLightbox(src, alt){
+  closeLightbox();
+  var div = document.createElement('div');
+  div.id = 'imgLightbox';
+  div.className = 'lightbox';
+  div.innerHTML = '<img src="'+esc(src)+'" alt="'+esc(alt||'图纸预览')+'">';
+  div.onclick = closeLightbox;
+  document.body.appendChild(div);
+}
 function render(view){
+  closeLightbox();
   window.scrollTo(0,0);
   if(view==='login') viewLogin();
   else if(view==='dash') viewDash();
+  else if(view==='pre') viewPre();
+  else if(view==='video') viewVideo();
   else if(view==='struct') viewStruct();
   else if(view==='zero') viewZero();
   else if(view==='read') viewRead();
+  else if(view==='post') viewPost();
   else if(view==='report') viewReport();
 }
 
@@ -532,7 +602,7 @@ function viewLogin(){
     '<div class="hero fade-up">'+
       '<p class="eyebrow">Dial Bore Gauge · Student</p>'+
       '<h1>内径百分表实训 · 学生端</h1>'+
-      '<p>填写信息即可签到进入课堂，完成「结构认知 → 模拟调零 → 读数练习」，成绩自动同步给老师。</p>'+
+      '<p>填写信息即可签到进入课堂，依次完成「课前预习 → 课中实训 → 课后总结」，进度与成绩自动同步给老师。</p>'+
       (TEACHER ? '<p style="margin-top:10px;"><span style="display:inline-block;padding:4px 11px;border-radius:999px;background:rgba(255,255,255,.18);font-size:13px;">本课堂：'+esc(TEACHER)+'</span></p>' : '')+
     '</div>'+
     '<div class="card fade-up mt">'+
@@ -599,8 +669,26 @@ function signTag(){
 }
 
 function viewDash(){
-  var doneCount = (progress.struct?1:0)+(progress.zero?1:0)+(progress.read?1:0);
-  var pct = Math.round(doneCount/3*100);
+  var doneCount = (progress.pre?1:0)+(progress.video?1:0)+(progress.struct?1:0)+(progress.zero?1:0)+(progress.read?1:0);
+  var midDone = (progress.video?1:0)+(progress.struct?1:0)+(progress.zero?1:0)+(progress.read?1:0);
+  var pct = Math.round(doneCount/5*100);
+  var unlocked = isPostUnlocked();
+  var miss = missingTasks();
+
+  var postCard = unlocked
+    ? '<div class="mod post-ready fade-up" id="mod-post">'+
+        '<span class="badge-done">已解锁 🎉</span>'+
+        '<div class="num" style="background:linear-gradient(135deg,#16a34a,#0d9488);">后</div>'+
+        '<h3>课后恭喜与学习总结</h3>'+
+        '<p>课前预习与课中实训任务已全部完成，点击进入课后恭喜页查看学习成果！</p>'+
+      '</div>'
+    : '<div class="mod locked fade-up" id="mod-post">'+
+        '<span class="badge-todo">待解锁 🔒</span>'+
+        '<div class="num" style="background:#94a3b8;">后</div>'+
+        '<h3>课后恭喜与学习总结</h3>'+
+        '<p>完成「课前预习」与「课中实训」全部任务后解锁。当前还差：<b>'+esc(miss.join('、'))+'</b>。</p>'+
+      '</div>';
+
   app.innerHTML = ''+
   '<div class="wrap">'+
     '<div class="between fade-up">'+
@@ -608,26 +696,56 @@ function viewDash(){
         '<p class="mut" style="font-weight:600;">'+esc(STUDENT.cls)+' · '+esc(STUDENT.name)+'</p>'+
         '<h1 style="font-size:22px;font-weight:800;margin:2px 0 0;">实训导航</h1>'+
       '</div>'+
-      '<div style="text-align:right;">'+signTag()+'<br><span class="tag">完成度 '+pct+'%</span>'+
+      '<div style="text-align:right;">'+signTag()+'<br><span class="tag">完成度 '+pct+'%（'+doneCount+'/5）</span>'+
         '<div><button class="linkbtn" id="btnLogout" style="font-size:12.5px;">换人 / 退出</button></div></div>'+
     '</div>'+
-    '<div class="bar mt-s" style="margin-bottom:8px;"><i style="width:'+pct+'%;background:linear-gradient(90deg,#1d4ed8,#0ea5e9);"></i></div>'+
+    '<div class="bar mt-s" style="margin-bottom:8px;"><i style="width:'+pct+'%;background:linear-gradient(90deg,#7c3aed,#1d4ed8 55%,#16a34a);"></i></div>'+
     '<div class="netbar" id="netHint"><i></i></div>'+
 
-    '<div class="grid mt" style="grid-template-columns:1fr;">'+
-      modCard('struct','①','#1d4ed8','结构认知','点击结构图的各个部件，认识名称、作用与选配要点。','已认知')+
-      modCard('zero','②','#0d9488','模拟调零','按「选测头 → 预压 → 锁紧 → 环规对零 → 摆动找拐点」逐步操作。','已掌握')+
-      modCard('read','③','#ea580c','动态表盘读数','指针位置随机出题，读孔径实际尺寸，即时判错并定位错因。','已练习')+
+    '<div class="stage-head fade-up">'+
+      '<span class="stage-pill pre">阶段一 · 课前预习</span>'+
+      '<span class="mut">'+(progress.pre ? '已完成 1 / 1' : '待完成 0 / 1')+'</span>'+
     '</div>'+
+    '<div class="grid" style="grid-template-columns:1fr;">'+
+      modCard('pre','前','#7c3aed','课前任务与预习测试','观看任务发布视频，识读轴套零件图纸并完成 2 道课前预习测试题。','已完成')+
+    '</div>'+
+
+    '<div class="stage-head fade-up">'+
+      '<span class="stage-pill mid">阶段二 · 课中实训</span>'+
+      '<span class="mut">已完成 '+midDone+' / 4</span>'+
+    '</div>'+
+    '<div class="grid" style="grid-template-columns:1fr;">'+
+      modCard('video','①','#0284c7','使用方法教学视频','观看《测量技术：内径百分表使用方法》演示视频，掌握规范操作流程。','已观看')+
+      modCard('struct','②','#1d4ed8','结构认知','点击结构图的各个部件，认识名称、作用与选配要点。','已认知')+
+      modCard('zero','③','#0d9488','模拟调零','按「选测头 → 预压 → 锁紧 → 环规对零 → 摆动找拐点」逐步操作。','已掌握')+
+      modCard('read','④','#ea580c','动态表盘读数','指针位置随机出题，读孔径实际尺寸，即时判错并定位错因。','已练习')+
+    '</div>'+
+
+    '<div class="stage-head fade-up">'+
+      '<span class="stage-pill post">阶段三 · 课后总结</span>'+
+      '<span class="mut">'+(unlocked ? '已解锁，点击进入' : '前两阶段全完成后解锁')+'</span>'+
+    '</div>'+
+    '<div class="grid" style="grid-template-columns:1fr;">'+
+      postCard+
+    '</div>'+
+    '<div id="postLockTip" class="mt-s" style="display:none;"></div>'+
 
     '<div class="mt"><button class="btn btn-ghost btn-block" id="toReport">查看我的学习报告</button></div>'+
     '<div class="mut mt" style="text-align:center;">内径百分表 · 分度值 0.01 mm · 大表盘 100 格</div>'+
   '</div>';
 
   refreshNetHint();
-  ['struct','zero','read'].forEach(function(id){
+  ['pre','video','struct','zero','read'].forEach(function(id){
     document.getElementById('mod-'+id).onclick = function(){ render(id); };
   });
+  document.getElementById('mod-post').onclick = function(){
+    if(isPostUnlocked()){ render('post'); return; }
+    var tip = document.getElementById('postLockTip');
+    if(tip){
+      tip.style.display = '';
+      tip.innerHTML = '<div class="fb warn">课后总结尚未解锁，请先完成：<b>'+esc(missingTasks().join('、'))+'</b>。</div>';
+    }
+  };
   document.getElementById('toReport').onclick = function(){ render('report'); };
   document.getElementById('btnLogout').onclick = logout;
 }
@@ -638,6 +756,236 @@ function modCard(id,num,color,title,desc,doneTag){
     '<div class="num" style="background:'+color+';">'+num+'</div>'+
     '<h3>'+title+'</h3><p>'+desc+'</p>'+
   '</div>';
+}
+
+/* ==================== 阶段一 · 课前预习 ==================== */
+function viewPre(){
+  var q1Opts = [
+    { key:'A', label:'A. 游标卡尺', tip:'游标卡尺常见分度值为 0.02 mm，精度不足以可靠测量公差 0.033 mm 的精密内孔，且伸入深孔测量困难。' },
+    { key:'B', label:'B. 内径千分尺', tip:'内径千分尺一般用于较大孔径或无定心桥场景，此处 φ30 高精度轴套孔需快速、带自动定心的精密比较测量，优先选内径百分表。' },
+    { key:'C', label:'C. 内径百分表', tip:'回答正确！被测孔径 φ30（上偏差 +0.033，下偏差 0）公差仅 0.033 mm，精度要求高，适合采用分度值 0.01 mm 且自带定心桥的内径百分表测量。' },
+    { key:'D', label:'D. 深度尺', tip:'深度尺用于测量孔深或台阶高度，不能测量内孔直径。' }
+  ];
+
+  app.innerHTML = ''+
+  '<div class="wrap" style="max-width:860px;">'+
+    backBar('阶段一 · 课前预习','返回导航',function(){ render('dash'); })+
+
+    '<div class="card fade-up">'+
+      '<div class="between">'+
+        '<h2 class="sec">1. 课前任务发布视频</h2>'+
+        '<span class="tag" id="preVidBadge" style="'+(preState.videoDone ? 'background:#dcfce7;color:#15803d;border-color:#bbf7d0;' : '')+'">'+(preState.videoDone ? '已看完 ✓' : '待观看')+'</span>'+
+      '</div>'+
+      '<p class="mut mt-s">请先完整观看《任务发布》视频，了解本堂实训的加工与检测任务背景。</p>'+
+      '<div class="video-box mt">'+
+        '<video id="preVideo" controls playsinline preload="metadata" src="static/media/pre-task.mp4"></video>'+
+      '</div>'+
+      '<div class="between mt-s">'+
+        '<span class="mut" id="preVidHint">'+(preState.videoDone ? '已完成课前视频观看。' : '播放进度达到 80% 或播完后自动标记完成')+'</span>'+
+      '</div>'+
+    '</div>'+
+
+    '<div class="card fade-up mt">'+
+      '<div class="between">'+
+        '<h2 class="sec">2. 课前预习测试</h2>'+
+        '<span class="tag" id="preQuizBadge" style="'+((preState.q1Done && preState.q2Done) ? 'background:#dcfce7;color:#15803d;border-color:#bbf7d0;' : '')+'">'+((preState.q1Done && preState.q2Done) ? '已完成 ✓' : '共 2 题')+'</span>'+
+      '</div>'+
+      '<p class="mut mt-s">请仔细观察下方轴套零件图纸（点击图纸可放大），完成两道课前预习题。</p>'+
+      '<div class="drawing-wrap mt" id="preDrawingBox">'+
+        '<img src="static/media/pre-drawing.png" alt="轴套零件图纸 ZT-00-01">'+
+        '<span class="drawing-tip">点击放大查看图纸</span>'+
+      '</div>'+
+
+      '<div class="mt" style="padding-top:14px;border-top:1px solid #f1f5f9;">'+
+        '<h3 class="sec">第 1 题（单选）</h3>'+
+        '<p class="mt-s" style="font-size:15px;">本图纸中被测孔径尺寸 <b>φ30<span class="tol"><span>+0.033</span><span>0</span></span></b>，该孔适合用什么样的测量工具？（　）</p>'+
+        '<div class="mt-s" id="preQ1Opts">'+
+          q1Opts.map(function(it){
+            var cls = 'opt';
+            if(preState.q1Choice === it.key){ cls += (it.key === 'C' ? ' ok' : ' bad'); }
+            return '<button class="'+cls+'" data-k="'+it.key+'">'+it.label+'</button>';
+          }).join('')+
+        '</div>'+
+        '<div id="preQ1Fb"></div>'+
+      '</div>'+
+
+      '<div class="mt" style="padding-top:14px;border-top:1px solid #f1f5f9;">'+
+        '<h3 class="sec">第 2 题（简答）</h3>'+
+        '<p class="mt-s" style="font-size:15px;">请你写出所用量具的结构：</p>'+
+        '<textarea class="inp mt-s" id="preQ2Input" placeholder="请写下你知道的内径百分表组成部件，例如：百分表、表杆、手柄、测头、定心桥……">'+esc(preState.q2Text || '')+'</textarea>'+
+        '<button class="btn btn-primary mt-s" id="preQ2Submit">'+(preState.q2Done ? '更新简答' : '提交简答')+'</button>'+
+        '<div id="preQ2Fb" class="mt-s"></div>'+
+      '</div>'+
+    '</div>'+
+
+    '<div class="card fade-up mt" id="preDoneCard" style="display:none;">'+
+      '<div class="fb ok"><b>课前预习已完成！</b><br>你已看完任务发布视频并完成全部预习测试，现在可以进入「阶段二 · 课中实训」。</div>'+
+      '<button class="btn btn-primary btn-block mt" id="preGoMid">进入课中 · 使用方法教学视频 →</button>'+
+    '</div>'+
+  '</div>';
+
+  function checkPreComplete(){
+    var quizOk = !!(preState.q1Done && preState.q2Done);
+    var vb = document.getElementById('preVidBadge');
+    if(vb && preState.videoDone){
+      vb.textContent = '已看完 ✓';
+      vb.style.cssText = 'background:#dcfce7;color:#15803d;border-color:#bbf7d0;';
+    }
+    var vh = document.getElementById('preVidHint');
+    if(vh && preState.videoDone){ vh.textContent = '已完成课前视频观看。'; }
+    var qb = document.getElementById('preQuizBadge');
+    if(qb && quizOk){
+      qb.textContent = '已完成 ✓';
+      qb.style.cssText = 'background:#dcfce7;color:#15803d;border-color:#bbf7d0;';
+    }
+    var done = !!(preState.videoDone && quizOk);
+    var box = document.getElementById('preDoneCard');
+    if(box) box.style.display = done ? '' : 'none';
+    if(done && !progress.pre){
+      progress.pre = true;
+      saveProgress();
+      syncReport();
+    }
+  }
+
+  function renderQ1Feedback(key){
+    var fb = document.getElementById('preQ1Fb');
+    if(!fb || !key) return;
+    var item = q1Opts.filter(function(x){ return x.key === key; })[0];
+    if(!item) return;
+    fb.innerHTML = '<div class="fb '+(key==='C'?'ok':'bad')+'">'+esc(item.tip)+'</div>';
+  }
+  function renderQ2Feedback(){
+    var fb = document.getElementById('preQ2Fb');
+    if(!fb || !preState.q2Done) return;
+    fb.innerHTML = '<div class="fb ok"><b>已提交！</b>参考结构（七大核心部件）：百分表（表头）、表杆、隔热手柄、紧固螺钉、可换测头（接长杆）、活动测头、定心桥。稍后可在课中「结构认知」逐一点击学习。</div>';
+  }
+
+  document.getElementById('preDrawingBox').onclick = function(){
+    openLightbox('static/media/pre-drawing.png', '轴套零件图纸 ZT-00-01');
+  };
+
+  var vid = document.getElementById('preVideo');
+  function markPreVideoDone(){
+    if(preState.videoDone) return;
+    preState.videoDone = true;
+    savePreState();
+    checkPreComplete();
+  }
+  vid.addEventListener('timeupdate', function(){
+    if(vid.duration && vid.currentTime / vid.duration >= 0.8){ markPreVideoDone(); }
+  });
+  vid.addEventListener('ended', markPreVideoDone);
+
+  Array.prototype.forEach.call(document.querySelectorAll('#preQ1Opts .opt'), function(btn){
+    btn.onclick = function(){
+      var k = btn.getAttribute('data-k');
+      preState.q1Choice = k;
+      if(k === 'C') preState.q1Done = true;
+      savePreState();
+      Array.prototype.forEach.call(document.querySelectorAll('#preQ1Opts .opt'), function(b){
+        b.className = 'opt';
+      });
+      btn.className = 'opt ' + (k === 'C' ? 'ok' : 'bad');
+      renderQ1Feedback(k);
+      checkPreComplete();
+    };
+  });
+
+  document.getElementById('preQ2Submit').onclick = function(){
+    var val = document.getElementById('preQ2Input').value.trim();
+    if(val.length < 2){
+      document.getElementById('preQ2Fb').innerHTML = '<div class="fb warn">请至少写出 1~2 个你了解的量具部件名称再提交。</div>';
+      return;
+    }
+    preState.q2Text = val.slice(0, 200);
+    preState.q2Done = true;
+    savePreState();
+    document.getElementById('preQ2Submit').textContent = '更新简答';
+    renderQ2Feedback();
+    syncReport();
+    checkPreComplete();
+  };
+
+  document.getElementById('preGoMid').onclick = function(){ render('video'); };
+
+  if(preState.q1Choice) renderQ1Feedback(preState.q1Choice);
+  if(preState.q2Done) renderQ2Feedback();
+  checkPreComplete();
+}
+
+/* ==================== 阶段二 ① · 课中教学视频 ==================== */
+function viewVideo(){
+  var maxPct = progress.video ? 100 : 0;
+  app.innerHTML = ''+
+  '<div class="wrap" style="max-width:860px;">'+
+    backBar('课中 · 使用方法教学视频','返回导航',function(){ render('dash'); })+
+    '<div class="card fade-up">'+
+      '<div class="between">'+
+        '<h2 class="sec">测量技术：内径百分表 ～「使用方法」～</h2>'+
+        '<span class="tag" id="midVidBadge" style="'+(progress.video ? 'background:#dcfce7;color:#15803d;border-color:#bbf7d0;' : '')+'">'+(progress.video ? '已观看 ✓' : '待观看')+'</span>'+
+      '</div>'+
+      '<p class="mut mt-s">请认真观看实操示范视频，重点留意测头选配、预压调零、摆动找最小拐点与指针读数方法。</p>'+
+      '<div class="video-box mt">'+
+        '<video id="midVideo" controls playsinline preload="metadata" src="static/media/inclass-usage.mp4"></video>'+
+      '</div>'+
+      '<div class="bar mt"><i id="midVidBar" style="width:'+maxPct+'%;background:linear-gradient(90deg,#0284c7,#16a34a);"></i></div>'+
+      '<div class="between mt-s">'+
+        '<span class="mut" id="midVidHint">'+(progress.video ? '已完成本视频学习。' : '观看进度达到 80% 或播完自动标记完成')+'</span>'+
+        '<span class="mut"><b id="midVidPct">'+maxPct+'%</b></span>'+
+      '</div>'+
+    '</div>'+
+
+    '<div class="card fade-up mt" id="midVidDone" style="'+(progress.video ? '' : 'display:none;')+'">'+
+      '<div class="fb ok">已完成课中教学视频学习！接下来通过「结构认知」熟悉内径百分表七大部件。</div>'+
+      '<button class="btn btn-primary btn-block mt" id="midVidNext">进入下一步：结构认知 →</button>'+
+    '</div>'+
+
+    '<div class="card fade-up mt">'+
+      '<h3 class="sec">视频核心操作要点</h3>'+
+      '<p class="mut mt-s">· <b>选配测头</b>：两测头间距比公称尺寸大 0.5～1 mm，装入环规或孔内后留足预压量。</p>'+
+      '<p class="mut mt-s">· <b>装表预压</b>：表杆插入夹紧套筒，预压 1～2 圈后拧紧锁紧螺母，手握隔热手柄。</p>'+
+      '<p class="mut mt-s">· <b>摆动找拐点</b>：沿轴线小幅摆动，指针转折点（最小读数位置）即真实直径方向。</p>'+
+      '<p class="mut mt-s">· <b>读数口诀</b>：顺时针偏零为孔偏小（基准 − 偏移），逆时针偏零为孔偏大（基准 + 偏移）。</p>'+
+    '</div>'+
+  '</div>';
+
+  var vid = document.getElementById('midVideo');
+  function markMidVideoDone(){
+    maxPct = Math.max(maxPct, 100);
+    var bar = document.getElementById('midVidBar');
+    if(bar) bar.style.width = '100%';
+    var pEl = document.getElementById('midVidPct');
+    if(pEl) pEl.textContent = '100%';
+    var badge = document.getElementById('midVidBadge');
+    if(badge){
+      badge.textContent = '已观看 ✓';
+      badge.style.cssText = 'background:#dcfce7;color:#15803d;border-color:#bbf7d0;';
+    }
+    var hint = document.getElementById('midVidHint');
+    if(hint) hint.textContent = '已完成本视频学习。';
+    var doneBox = document.getElementById('midVidDone');
+    if(doneBox) doneBox.style.display = '';
+    if(!progress.video){
+      progress.video = true;
+      saveProgress();
+      syncReport();
+    }
+  }
+  vid.addEventListener('timeupdate', function(){
+    if(!vid.duration) return;
+    var pct = Math.min(100, Math.round(vid.currentTime / vid.duration * 100));
+    if(pct > maxPct){
+      maxPct = pct;
+      var bar = document.getElementById('midVidBar');
+      if(bar) bar.style.width = maxPct + '%';
+      var pEl = document.getElementById('midVidPct');
+      if(pEl) pEl.textContent = maxPct + '%';
+    }
+    if(vid.currentTime / vid.duration >= 0.8){ markMidVideoDone(); }
+  });
+  vid.addEventListener('ended', markMidVideoDone);
+  document.getElementById('midVidNext').onclick = function(){ render('struct'); };
 }
 
 /* ==================== ① 结构认知 ==================== */
@@ -1396,6 +1744,9 @@ function renderRoundDone(){
     tags += '</p>';
   }
   var allPct = readStats.total>0 ? Math.round(readStats.right/readStats.total*100) : 0;
+  var postBtn = isPostUnlocked()
+    ? '<button class="btn btn-primary btn-block mt" id="roundToPost" style="background:linear-gradient(135deg,#15803d,#0d9488);">🎉 全部任务已完成，进入课后总结 →</button>'
+    : '';
 
   box.innerHTML = ''+
     '<div class="fb ' + (p>=80?'ok':'warn') + '">'+
@@ -1404,9 +1755,12 @@ function renderRoundDone(){
     '</div>'+
     '<h3 class="sec mt">本轮错因汇总</h3>'+
     tags+
-    '<button class="btn btn-primary btn-block mt" id="roundAgain">再来一轮</button>'+
+    postBtn+
+    '<button class="btn '+(postBtn ? 'btn-ghost' : 'btn-primary')+' btn-block mt-s" id="roundAgain">再来一轮</button>'+
     '<p class="mut mt-s" style="text-align:center;">本机累计已答 ' + readStats.total + ' 题 · 正确率 ' + allPct + '%</p>';
   box.style.display = '';
+  var pbtn = document.getElementById('roundToPost');
+  if(pbtn) pbtn.onclick = function(){ render('post'); };
   document.getElementById('roundAgain').onclick = function(){
     box.style.display = 'none';
     startNewRound();
@@ -1454,12 +1808,73 @@ function renderReadStats(){
   }
 }
 
+/* ==================== 阶段三 · 课后恭喜页 ==================== */
+function viewPost(){
+  if(!isPostUnlocked()){
+    var miss = missingTasks();
+    app.innerHTML = ''+
+    '<div class="wrap" style="max-width:620px;">'+
+      backBar('阶段三 · 课后总结','返回导航',function(){ render('dash'); })+
+      '<div class="card fade-up" style="text-align:center;padding:28px 20px;">'+
+        '<h2 class="sec">课后总结尚未解锁</h2>'+
+        '<p class="mut mt-s">需要完成「课前预习」与「课中实训」全部任务后方可进入课后阶段。</p>'+
+        '<div class="fb warn mt" style="text-align:left;">还差以下任务：<b>'+esc(miss.join('、'))+'</b></div>'+
+        '<button class="btn btn-primary btn-block mt" id="postBackDash">返回实训导航继续完成</button>'+
+      '</div>'+
+    '</div>';
+    document.getElementById('postBackDash').onclick = function(){ render('dash'); };
+    return;
+  }
+
+  var pct = readStats.total>0 ? Math.round(readStats.right/readStats.total*100) : 0;
+  app.innerHTML = ''+
+  '<div class="wrap" style="max-width:720px;">'+
+    backBar('阶段三 · 课后总结','返回导航',function(){ render('dash'); })+
+
+    '<div class="post-hero fade-up">'+
+      '<div class="post-medal">🎉</div>'+
+      '<p class="eyebrow" style="margin-top:12px;color:#d1fae5;">Mission Complete · 课后总结</p>'+
+      '<h1>恭喜你，顺利完成全部课堂任务！</h1>'+
+      '<p>👏 祝贺 <b>'+esc(STUDENT.cls)+' · '+esc(STUDENT.name)+'</b>！你已经圆满完成了《内径百分表实训》的<b>课前预习</b>与<b>课中全部实训任务</b>，成功掌握了内径百分表的结构认知、规范调零与精密读数技能！</p>'+
+    '</div>'+
+
+    '<div class="card fade-up mt">'+
+      '<h3 class="sec">全流程达成记录（5 / 5）</h3>'+
+      '<div class="check-grid mt">'+
+        '<div class="check-item">✓ 课前任务与预习测试</div>'+
+        '<div class="check-item">✓ 使用方法教学视频</div>'+
+        '<div class="check-item">✓ 七大部件结构认知</div>'+
+        '<div class="check-item">✓ 七步规范模拟调零</div>'+
+        '<div class="check-item">✓ 动态表盘读数练习</div>'+
+      '</div>'+
+    '</div>'+
+
+    '<div class="card fade-up mt">'+
+      '<h3 class="sec">本堂课读数表现</h3>'+
+      '<div class="grid mt-s" style="grid-template-columns:repeat(3,1fr);text-align:center;">'+
+        '<div style="background:#f8fafc;border-radius:12px;padding:12px;"><div style="font-size:22px;font-weight:800;color:#1d4ed8;">'+readStats.total+'</div><div class="mut">累计答题</div></div>'+
+        '<div style="background:#f8fafc;border-radius:12px;padding:12px;"><div style="font-size:22px;font-weight:800;color:#15803d;">'+pct+'%</div><div class="mut">读数正确率</div></div>'+
+        '<div style="background:#f8fafc;border-radius:12px;padding:12px;"><div style="font-size:22px;font-weight:800;color:#ea580c;">'+readStats.best+'</div><div class="mut">最长连对</div></div>'+
+      '</div>'+
+      '<p class="mut mt">核心口诀再记一遍：<b>选头大 0.5～1 mm，预压锁紧握隔热柄；摆动找准最小拐点，顺减逆加算孔径！</b></p>'+
+    '</div>'+
+
+    '<div class="grid mt" style="grid-template-columns:1fr 1fr;">'+
+      '<button class="btn btn-primary" id="postToReport">查看完整学习报告</button>'+
+      '<button class="btn btn-ghost" id="postToDash">返回实训导航</button>'+
+    '</div>'+
+  '</div>';
+
+  document.getElementById('postToReport').onclick = function(){ render('report'); };
+  document.getElementById('postToDash').onclick = function(){ render('dash'); };
+}
+
 /* ==================== 学习报告 ==================== */
 function viewReport(){
-  var doneCount = (progress.struct?1:0)+(progress.zero?1:0)+(progress.read?1:0);
+  var doneCount = (progress.pre?1:0)+(progress.video?1:0)+(progress.struct?1:0)+(progress.zero?1:0)+(progress.read?1:0);
   var pct = Math.round(readStats.total>0 ? readStats.right/readStats.total*100 : 0);
   var rows = '';
-  [['struct','结构认知'],['zero','模拟调零'],['read','动态表盘读数']].forEach(function(it){
+  [['pre','课前任务与预习测试'],['video','课中 · 使用方法教学视频'],['struct','课中 · 结构认知'],['zero','课中 · 模拟调零'],['read','课中 · 动态表盘读数']].forEach(function(it){
     rows += '<tr><td>'+it[1]+'</td><td>'+(progress[it[0]] ? '<b style="color:#15803d;">已完成</b>' : '<span class="mut">未完成</span>')+'</td></tr>';
   });
   var reasons = '';
@@ -1478,7 +1893,8 @@ function viewReport(){
     '<div class="card fade-up">'+
       '<h2 class="sec">'+esc(STUDENT.cls)+' · '+esc(STUDENT.name)+'</h2>'+
       '<div class="mt"><table class="tb"><thead><tr><th>实训模块</th><th>状态</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
-      '<p class="mut mt">三模块完成度：<b>'+doneCount+'/3</b>　'+signTag()+'</p>'+
+      '<p class="mut mt">全流程完成度：<b>'+doneCount+'/5</b>　'+signTag()+'</p>'+
+      (preState.q2Text ? '<p class="mut mt-s"><b>课前量具结构简答：</b>'+esc(preState.q2Text)+'</p>' : '')+
       '<div class="netbar" id="netHint"><i></i></div>'+
     '</div>'+
     '<div class="card mt">'+
@@ -1492,8 +1908,11 @@ function viewReport(){
       '<p class="mut mt-s">'+(pct>=80 ? '读数掌握良好，可以加快速度、挑战更大量程。' : (pct>=60 ? '基本掌握，建议重点复习错因分布中最多的那一类。' : '建议回到「模拟调零」把零位弄清楚，再练读数四步法。'))+'</p>'+
       '<p class="mut mt-s">'+syncTxt+'</p>'+
     '</div>'+
-    '<div class="mt"><button class="btn btn-ghost btn-block" id="backDash">返回实训导航</button></div>'+
+    (isPostUnlocked() ? '<div class="mt"><button class="btn btn-primary btn-block" id="repToPost" style="background:linear-gradient(135deg,#15803d,#0d9488);">🎉 进入课后恭喜页</button></div>' : '')+
+    '<div class="mt-s"><button class="btn btn-ghost btn-block" id="backDash">返回实训导航</button></div>'+
   '</div>';
+  var rtp = document.getElementById('repToPost');
+  if(rtp) rtp.onclick = function(){ render('post'); };
   document.getElementById('backDash').onclick = function(){ render('dash'); };
   refreshNetHint();
 }

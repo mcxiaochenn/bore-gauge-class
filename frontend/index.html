@@ -88,7 +88,7 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
 
 /* ---------- 右侧 ---------- */
 .main{display:grid;grid-template-rows:auto 1fr 216px;gap:14px;min-height:0;}
-.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;}
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;}
 .kpi{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:12px 14px;}
 .kpi span{display:block;font-size:12.5px;color:#64748b;}
 .kpi b{display:block;font-size:27px;font-weight:800;color:#1d4ed8;line-height:1.25;font-variant-numeric:tabular-nums;}
@@ -98,7 +98,7 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
 .ph h2{margin:0;font-size:15.5px;font-weight:800;}
 .ph .mut{font-size:12.5px;color:#64748b;}
 
-.wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(208px,1fr));gap:10px;align-content:start;flex:1;min-height:0;overflow-y:auto;padding-right:4px;}
+.wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(244px,1fr));gap:10px;align-content:start;flex:1;min-height:0;overflow-y:auto;padding-right:4px;}
 .wall::-webkit-scrollbar,.feed::-webkit-scrollbar{width:6px;}
 .wall::-webkit-scrollbar-thumb,.feed::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:9px;}
 .stu{border:1px solid #e2e8f0;border-radius:13px;padding:10px 11px;background:#fff;display:flex;align-items:center;gap:9px;transition:border-color .2s;cursor:pointer;}
@@ -111,9 +111,13 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
 .stu-info{min-width:0;flex:1;}
 .stu-n{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .stu-c{font-size:11.5px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.stu-dots{display:flex;gap:4px;flex:none;}
-.stu-dots i{width:8px;height:8px;border-radius:50%;background:#e2e8f0;}
+.stu-dots{display:flex;gap:3px;flex:none;}
+.stu-dots i{width:7px;height:7px;border-radius:50%;background:#e2e8f0;}
 .stu-dots i.on{background:#22c55e;}
+.mod-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
+.mod-tag{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0;}
+.mod-tag.on{background:#dcfce7;color:#15803d;border-color:#bbf7d0;}
+.pre-ans-box{margin-top:10px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:13px;color:#334155;line-height:1.55;word-break:break-word;}
 .stu-rate{font-size:12.5px;font-weight:800;flex:none;}
 /* 有错题的学生：错题数 + 主要错因，老师一眼能扫到 */
 .stu-wrong{font-size:11px;font-weight:700;color:#b91c1c;margin-top:2px;line-height:1.35;word-break:break-word;}
@@ -214,11 +218,12 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
 
   <main class="main">
     <div class="kpis">
-      <div class="kpi"><span>三模块全完成</span><b id="kFinish">0</b></div>
-      <div class="kpi"><span>结构认知完成率</span><b id="kStruct">0%</b></div>
-      <div class="kpi"><span>模拟调零完成率</span><b id="kZero">0%</b></div>
-      <div class="kpi"><span>读数总答题</span><b id="kAnswer">0</b></div>
-      <div class="kpi"><span>班级平均正确率</span><b id="kRate">0%</b></div>
+      <div class="kpi"><span>全流程完成</span><b id="kFinish">0</b></div>
+      <div class="kpi"><span>课前预习</span><b id="kPre">0%</b></div>
+      <div class="kpi"><span>课中视频</span><b id="kVideo">0%</b></div>
+      <div class="kpi"><span>结构认知</span><b id="kStruct">0%</b></div>
+      <div class="kpi"><span>模拟调零</span><b id="kZero">0%</b></div>
+      <div class="kpi"><span>平均正确率</span><b id="kRate">0%</b></div>
     </div>
 
     <section class="panel">
@@ -319,13 +324,25 @@ function openStudent(sid){
   var s = lastStudents[sid];
   if(!s) return;
   $('stuName').textContent = (s.no ? s.no + ' ' : '') + s.name;
-  $('stuMeta').textContent = s.cls + ' · 答题 ' + s.total + ' · 答对 ' + s.right +
+  $('stuMeta').textContent = s.cls + ' · 完成 ' + s.done + '/5 · 答题 ' + s.total + ' · 答对 ' + s.right +
     ' · 错题 ' + s.wrong + ' · 正确率 ' + (s.total ? s.rate + '%' : '—');
+
+  var p = s.progress || {};
+  var h = '<div class="mod-tags">'+
+    '<span class="mod-tag'+(p.pre?' on':'')+'">课前预习'+(p.pre?' ✓':'')+'</span>'+
+    '<span class="mod-tag'+(p.video?' on':'')+'">课中视频'+(p.video?' ✓':'')+'</span>'+
+    '<span class="mod-tag'+(p.struct?' on':'')+'">结构认知'+(p.struct?' ✓':'')+'</span>'+
+    '<span class="mod-tag'+(p.zero?' on':'')+'">模拟调零'+(p.zero?' ✓':'')+'</span>'+
+    '<span class="mod-tag'+(p.read?' on':'')+'">读数练习'+(p.read?' ✓':'')+'</span>'+
+  '</div>';
+  if(s.pre_answer){
+    h += '<div class="pre-ans-box"><b>课前简答（量具结构）：</b>'+esc(s.pre_answer)+'</div>';
+  }
+  h += '<div style="margin-top:12px;">';
 
   var reasons = s.reasons || {};
   var max = 0;
   Object.keys(reasons).forEach(function(k){ if(reasons[k] > max) max = reasons[k]; });
-  var h = '';
   Object.keys(REASON_LABEL).forEach(function(k){
     var n = reasons[k] || 0;
     var w = max > 0 ? Math.round(n/max*100) : 0;
@@ -337,6 +354,7 @@ function openStudent(sid){
   if(max === 0){
     h += '<p class="mut" style="margin-top:10px;">这个学生还没有错题记录。</p>';
   }
+  h += '</div>';
   $('stuReasons').innerHTML = h;
   $('stuModal').style.display = 'flex';
 }
@@ -576,12 +594,18 @@ function render(d){
   $('sCount').textContent = d.count || 0;
   $('sOnline').textContent = d.online || 0;
   $('kFinish').textContent = d.finished || 0;
-  $('kAnswer').textContent = d.total_answers || 0;
   $('kRate').textContent = (d.avg_rate || 0) + '%';
 
   var n = students.length;
-  var sc = 0, zc = 0;
-  students.forEach(function(s){ if(s.progress.struct) sc++; if(s.progress.zero) zc++; });
+  var pc = 0, vc = 0, sc = 0, zc = 0;
+  students.forEach(function(s){
+    if(s.progress.pre) pc++;
+    if(s.progress.video) vc++;
+    if(s.progress.struct) sc++;
+    if(s.progress.zero) zc++;
+  });
+  $('kPre').textContent = (n ? Math.round(pc/n*100) : 0) + '%';
+  $('kVideo').textContent = (n ? Math.round(vc/n*100) : 0) + '%';
   $('kStruct').textContent = (n ? Math.round(sc/n*100) : 0) + '%';
   $('kZero').textContent = (n ? Math.round(zc/n*100) : 0) + '%';
 
@@ -621,7 +645,7 @@ function render(d){
     var html = '';
     students.forEach(function(s){
       var isNew = prevSids && !prevSids[s.sid];
-      var all = s.done === 3;
+      var all = s.done === 5;
       var sub = esc(s.cls) + ' · 读数 ' + s.total + ' 题';
       var title = (s.no ? esc(s.no) + ' ' : '') + esc(s.name);
       /* 有错题就直接写在卡片上：错几题 + 最主要的错因 */
@@ -638,9 +662,11 @@ function render(d){
                   wrongTxt+
                 '</div>'+
                 '<div class="stu-dots">'+
-                  '<i class="'+(s.progress.struct?'on':'')+'"></i>'+
-                  '<i class="'+(s.progress.zero?'on':'')+'"></i>'+
-                  '<i class="'+(s.progress.read?'on':'')+'"></i>'+
+                  '<i title="课前预习" class="'+(s.progress.pre?'on':'')+'"></i>'+
+                  '<i title="课中视频" class="'+(s.progress.video?'on':'')+'"></i>'+
+                  '<i title="结构认知" class="'+(s.progress.struct?'on':'')+'"></i>'+
+                  '<i title="模拟调零" class="'+(s.progress.zero?'on':'')+'"></i>'+
+                  '<i title="读数练习" class="'+(s.progress.read?'on':'')+'"></i>'+
                 '</div>'+
                 '<div class="stu-rate '+rateCls(s.rate,s.total)+'">'+(s.total? s.rate+'%' : '--')+'</div>'+
               '</div>';

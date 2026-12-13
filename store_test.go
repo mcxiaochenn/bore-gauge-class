@@ -133,7 +133,7 @@ func TestRoomIsolation(t *testing.T) {
 	if n := st.Board("admin").Count; n != 0 {
 		t.Fatalf("admin 房间不该看到 t1 的学生，实际 %d", n)
 	}
-	if _, err := st.Report("admin", sid, nil, nil, nil); !errors.Is(err, ErrUnknownSID) {
+	if _, err := st.Report("admin", sid, nil, nil, nil, ""); !errors.Is(err, ErrUnknownSID) {
 		t.Fatalf("跨房间上报应该失败，实际 %v", err)
 	}
 	if _, _, err := st.Login("nobody", "机械2451", "", "李四"); !errors.Is(err, ErrUnknownTeacher) {
@@ -312,9 +312,10 @@ func TestLoginAndReportPersistOnFlush(t *testing.T) {
 	}
 
 	if _, err := st.Report("admin", sid,
-		&Progress{Read: true},
+		&Progress{Pre: true, Video: true, Read: true},
 		&ReadStats{Total: 6, Right: 4, Best: 3},
 		map[string]int{"dir": 2, "scale": 1},
+		"百分表、表杆、测头、定心桥",
 	); err != nil {
 		t.Fatalf("Report: %v", err)
 	}
@@ -355,8 +356,11 @@ func TestLoginAndReportPersistOnFlush(t *testing.T) {
 	if stored.Reasons["dir"] != 2 || stored.Reasons["scale"] != 1 {
 		t.Fatalf("错因没落盘: %v", stored.Reasons)
 	}
-	if !stored.Progress.Read {
-		t.Fatal("读数进度没落盘")
+	if !stored.Progress.Read || !stored.Progress.Pre || !stored.Progress.Video {
+		t.Fatalf("模块进度没落盘: %+v", stored.Progress)
+	}
+	if stored.PreAnswer != "百分表、表杆、测头、定心桥" {
+		t.Fatalf("课前简答没落盘: %q", stored.PreAnswer)
 	}
 }
 
@@ -441,10 +445,10 @@ func TestBoardStudentWrongAndReasons(t *testing.T) {
 
 	if _, err := st.Report("admin", sidA, nil, &ReadStats{Total: 10, Right: 6}, map[string]int{
 		"dir": 2, "scale": 2,
-	}); err != nil {
+	}, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.Report("admin", sidB, nil, &ReadStats{Total: 5, Right: 5}, nil); err != nil {
+	if _, err := st.Report("admin", sidB, nil, &ReadStats{Total: 5, Right: 5}, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -525,10 +529,10 @@ func TestConcurrentStoreLoad(t *testing.T) {
 			}
 			sids[i] = sid
 			for step := 1; step <= reportsPerStudent; step++ {
-				p := &Progress{Struct: true, Zero: step > 1, Read: step > 3}
+				p := &Progress{Pre: true, Video: true, Struct: true, Zero: step > 1, Read: step > 3}
 				rd := &ReadStats{Total: step, Right: step / 2, Best: step / 2}
 				rs := map[string]int{"dir": 1, "scale": 1}
-				if _, err := st.Report("admin", sid, p, rd, rs); err != nil {
+				if _, err := st.Report("admin", sid, p, rd, rs, "百分表、表杆"); err != nil {
 					t.Errorf("第 %d 个学生第 %d 次上报失败: %v", i, step, err)
 					return
 				}
