@@ -40,11 +40,13 @@ h3.sec{font-size:15px;font-weight:700;margin:0;}
 .mod p{margin:0;font-size:13.5px;color:#64748b;}
 .badge-done{position:absolute;top:14px;right:14px;font-size:12px;font-weight:700;color:#15803d;background:#dcfce7;border:1px solid #bbf7d0;border-radius:999px;padding:3px 9px;}
 .badge-todo{position:absolute;top:14px;right:14px;font-size:12px;font-weight:700;color:#475569;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:999px;padding:3px 9px;}
-.hand{transition:transform .8s cubic-bezier(.22,1,.36,1);transform-origin:180px 180px;}
+.hand{transition:transform .8s cubic-bezier(.22,1,.36,1);}
+.hand-big{transform-origin:190px 198px;}
+.hand-small{transform-origin:190px 244px;}
 .fade-up{animation:fadeUp .5s cubic-bezier(.2,.8,.2,1) both;}
 @keyframes fadeUp{from{opacity:.9;transform:translateY(8px);}to{opacity:1;transform:none;}}
-.part{cursor:pointer;}
-.part.sel{filter:drop-shadow(0 0 6px rgba(249,115,22,.95));}
+.part{cursor:pointer;transition:filter .2s ease;}
+.part.sel{filter:drop-shadow(0 0 7px rgba(249,115,22,.95)) brightness(1.06);}
 .hit{cursor:pointer;-webkit-tap-highlight-color:transparent;}
 input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
 input[type=number]{-moz-appearance:textfield;}
@@ -227,8 +229,15 @@ function probeServer(){
     .catch(function(){ NET.ok = false; refreshNetHint(); });
 }
 
-/* ==================== 表盘 SVG ==================== */
-function pt(r,deg){ var rad=deg*Math.PI/180; return [180+r*Math.cos(rad), 180+r*Math.sin(rad)]; }
+/* ==================== 超拟真表盘 SVG ==================== */
+var _dialUid = 0;
+var DIAL_CX = 190, DIAL_CY = 198;
+var SUB_CX = 190, SUB_CY = 244, SUB_R = 33;
+
+function pt(r,deg,cx,cy){
+  var rad = deg * Math.PI / 180;
+  return [(cx===undefined?DIAL_CX:cx) + r*Math.cos(rad), (cy===undefined?DIAL_CY:cy) + r*Math.sin(rad)];
+}
 
 /* 圆弧路径：半径 r，从 d1 到 d2（度，-90 为正上方） */
 function arcPath(r,d1,d2){
@@ -247,11 +256,11 @@ function ringSector(r0,r1,d1,d2){
 /* 在弧线末端画一个指向偏离方向的小箭头 */
 function arcArrow(r,deg,color,clockwise){
   var rad=deg*Math.PI/180;
-  var cx=180+r*Math.cos(rad), cy=180+r*Math.sin(rad);
+  var cx=DIAL_CX+r*Math.cos(rad), cy=DIAL_CY+r*Math.sin(rad);
   var sgn=clockwise?1:-1;
   var tx=-Math.sin(rad)*sgn, ty=Math.cos(rad)*sgn;
   var nx=-ty, ny=tx;
-  var L=10, W=5.5;
+  var L=9.5, W=5.0;
   var tip=[cx+tx*L, cy+ty*L], b1=[cx+nx*W, cy+ny*W], b2=[cx-nx*W, cy-ny*W];
   return '<polygon points="'+tip[0].toFixed(1)+','+tip[1].toFixed(1)+' '+b1[0].toFixed(1)+','+b1[1].toFixed(1)+' '+b2[0].toFixed(1)+','+b2[1].toFixed(1)+'" fill="'+color+'"/>';
 }
@@ -259,82 +268,250 @@ function arcArrow(r,deg,color,clockwise){
 /* g: 大指针格数; s: 小指针整毫米; dir: 1 顺时针 -1 逆时针 */
 function dialSVG(opts){
   opts = opts || {};
+  var id = 'dg' + (++_dialUid) + '_';
   var g = opts.g || 0, s = opts.s || 0, dir = (opts.dir === -1) ? -1 : 1;
   var ZERO = -90;
   var bigDeg = g * 3.6 * dir;
   var smallDeg = s * 120;
   var endDeg = ZERO + bigDeg;
-  var moved = (g !== 0);
+  var moved = (g !== 0) && (opts.showArc !== false);
   var cw = (dir > 0);
   var accent = cw ? '#dc2626' : '#2563eb';
-  var soft   = cw ? 'rgba(220,38,38,.16)' : 'rgba(37,99,235,.16)';
+  var soft   = cw ? 'rgba(220,38,38,.13)' : 'rgba(37,99,235,.13)';
+  var cx = DIAL_CX, cy = DIAL_CY;
   var o = '';
-  o += '<svg viewBox="0 0 360 360" style="width:100%;max-width:330px;display:block;margin:0 auto;overflow:visible;">';
-  o += '<circle cx="180" cy="180" r="153" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>';
-  o += '<circle cx="180" cy="180" r="149" fill="none" stroke="#94a3b8" stroke-width="1"/>';
 
-  /* ① 偏离区间高亮 */
+  o += '<svg viewBox="0 0 380 416" style="width:100%;max-width:348px;display:block;margin:0 auto;overflow:visible;">';
+  o += '<defs>'+
+    /* 外表壳整体柔和投影 */
+    '<filter id="'+id+'caseSh" x="-14%" y="-10%" width="128%" height="128%">'+
+      '<feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#0f172a" flood-opacity=".22"/>'+
+    '</filter>'+
+    /* 指针真实悬浮微距投影 */
+    '<filter id="'+id+'handSh" x="-40%" y="-40%" width="180%" height="180%">'+
+      '<feDropShadow dx="1.8" dy="3.2" stdDeviation="1.8" flood-color="#0f172a" flood-opacity=".34"/>'+
+    '</filter>'+
+    /* 抛光不锈钢横向圆柱渐变（顶帽/底套筒） */
+    '<linearGradient id="'+id+'cyl" x1="0" y1="0" x2="1" y2="0">'+
+      '<stop offset="0%" stop-color="#475569"/>'+
+      '<stop offset="18%" stop-color="#cbd5e1"/>'+
+      '<stop offset="34%" stop-color="#ffffff"/>'+
+      '<stop offset="54%" stop-color="#94a3b8"/>'+
+      '<stop offset="78%" stop-color="#e2e8f0"/>'+
+      '<stop offset="100%" stop-color="#334155"/>'+
+    '</linearGradient>'+
+    /* 外金属表圈斜向拉丝反射 */
+    '<linearGradient id="'+id+'bezelOut" x1="0.15" y1="0.08" x2="0.85" y2="0.92">'+
+      '<stop offset="0%" stop-color="#f8fafc"/>'+
+      '<stop offset="22%" stop-color="#94a3b8"/>'+
+      '<stop offset="46%" stop-color="#f1f5f9"/>'+
+      '<stop offset="72%" stop-color="#475569"/>'+
+      '<stop offset="100%" stop-color="#cbd5e1"/>'+
+    '</linearGradient>'+
+    /* 内倒角抛光斜面（反向光反射） */
+    '<linearGradient id="'+id+'bezelIn" x1="0.85" y1="0.9" x2="0.15" y2="0.1">'+
+      '<stop offset="0%" stop-color="#ffffff"/>'+
+      '<stop offset="28%" stop-color="#cbd5e1"/>'+
+      '<stop offset="56%" stop-color="#64748b"/>'+
+      '<stop offset="82%" stop-color="#e2e8f0"/>'+
+      '<stop offset="100%" stop-color="#334155"/>'+
+    '</linearGradient>'+
+    /* 象牙白哑光表盘面 */
+    '<radialGradient id="'+id+'face" cx="46%" cy="38%" r="60%">'+
+      '<stop offset="0%" stop-color="#ffffff"/>'+
+      '<stop offset="68%" stop-color="#f8f9f7"/>'+
+      '<stop offset="92%" stop-color="#eceff3"/>'+
+      '<stop offset="100%" stop-color="#dce2ea"/>'+
+    '</radialGradient>'+
+    /* 表盘内边缘下沉阴影 */
+    '<radialGradient id="'+id+'innerSh" cx="50%" cy="50%" r="50%">'+
+      '<stop offset="84%" stop-color="#0f172a" stop-opacity="0"/>'+
+      '<stop offset="95%" stop-color="#0f172a" stop-opacity=".10"/>'+
+      '<stop offset="100%" stop-color="#0f172a" stop-opacity=".28"/>'+
+    '</radialGradient>'+
+    /* 偏心小表盘拉丝银底 */
+    '<radialGradient id="'+id+'subFace" cx="42%" cy="35%" r="65%">'+
+      '<stop offset="0%" stop-color="#ffffff"/>'+
+      '<stop offset="72%" stop-color="#eef2f6"/>'+
+      '<stop offset="100%" stop-color="#d5dce6"/>'+
+    '</radialGradient>'+
+    /* 中心轴帽精钢径向渐变 */
+    '<radialGradient id="'+id+'cap" cx="35%" cy="30%" r="70%">'+
+      '<stop offset="0%" stop-color="#ffffff"/>'+
+      '<stop offset="40%" stop-color="#cbd5e1"/>'+
+      '<stop offset="80%" stop-color="#475569"/>'+
+      '<stop offset="100%" stop-color="#1e293b"/>'+
+    '</radialGradient>'+
+    /* 曲面表蒙玻璃月牙高光 */
+    '<linearGradient id="'+id+'glass" x1="0.18" y1="0.04" x2="0.68" y2="0.72">'+
+      '<stop offset="0%" stop-color="#ffffff" stop-opacity=".46"/>'+
+      '<stop offset="38%" stop-color="#ffffff" stop-opacity=".14"/>'+
+      '<stop offset="62%" stop-color="#ffffff" stop-opacity="0"/>'+
+      '<stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>'+
+    '</linearGradient>'+
+    /* 锁紧旋钮黑色阳极氧化 */
+    '<linearGradient id="'+id+'darkMetal" x1="0" y1="0" x2="1" y2="1">'+
+      '<stop offset="0%" stop-color="#64748b"/>'+
+      '<stop offset="45%" stop-color="#1e293b"/>'+
+      '<stop offset="100%" stop-color="#0f172a"/>'+
+    '</linearGradient>'+
+  '</defs>';
+
+  /* ===== ① 外部机械附件（顶帽、底测杆套筒、表圈锁紧旋钮） ===== */
+  o += '<g filter="url(#'+id+'caseSh)">';
+  /* 顶部防尘帽（12点方向） */
+  o += '<rect x="'+(cx-11)+'" y="8" width="22" height="22" rx="4" fill="url(#'+id+'cyl)" stroke="#475569" stroke-width="0.9"/>';
+  o += '<rect x="'+(cx-13)+'" y="26" width="26" height="10" rx="2" fill="url(#'+id+'cyl)" stroke="#475569" stroke-width="0.8"/>';
+  o += '<line x1="'+(cx-10)+'" y1="14" x2="'+(cx+10)+'" y2="14" stroke="#64748b" stroke-width="0.8" opacity=".6"/>';
+  o += '<line x1="'+(cx-10)+'" y1="18" x2="'+(cx+10)+'" y2="18" stroke="#64748b" stroke-width="0.8" opacity=".6"/>';
+
+  /* 底部镀铬测杆套筒（6点方向） */
+  o += '<rect x="'+(cx-17)+'" y="354" width="34" height="18" rx="3" fill="url(#'+id+'cyl)" stroke="#475569" stroke-width="0.9"/>';
+  o += '<rect x="'+(cx-11.5)+'" y="370" width="23" height="28" rx="2" fill="url(#'+id+'cyl)" stroke="#475569" stroke-width="0.9"/>';
+  o += '<rect x="'+(cx-5.5)+'" y="397" width="11" height="14" rx="2" fill="url(#'+id+'cyl)" stroke="#475569" stroke-width="0.8"/>';
+  o += '<line x1="'+(cx-16)+'" y1="371" x2="'+(cx+16)+'" y2="371" stroke="#334155" stroke-width="1.2" opacity=".55"/>';
+
+  /* 1~2 点钟表圈锁紧旋钮（Bezel Clamp） */
+  o += '<g transform="translate('+cx+','+cy+') rotate(-50)">'+
+         '<rect x="155" y="-10" width="16" height="20" rx="3" fill="url(#'+id+'darkMetal)" stroke="#0f172a" stroke-width="0.8"/>'+
+         '<rect x="169" y="-13" width="13" height="26" rx="3.5" fill="url(#'+id+'cyl)" stroke="#334155" stroke-width="0.9"/>'+
+         '<line x1="172" y1="-9" x2="180" y2="-9" stroke="#475569" stroke-width="1"/>'+
+         '<line x1="172" y1="-3" x2="180" y2="-3" stroke="#475569" stroke-width="1"/>'+
+         '<line x1="172" y1="3" x2="180" y2="3" stroke="#475569" stroke-width="1"/>'+
+         '<line x1="172" y1="9" x2="180" y2="9" stroke="#475569" stroke-width="1"/>'+
+       '</g>';
+
+  /* ===== ② 滚花金属表圈与多层抛光倒角 ===== */
+  o += '<circle cx="'+cx+'" cy="'+cy+'" r="163" fill="#334155"/>';
+  var kn;
+  for(kn=0; kn<90; kn++){
+    var kdeg = kn * 4;
+    var kp1 = pt(154.5, kdeg), kp2 = pt(162.8, kdeg);
+    var kcol = (kn % 2 === 0) ? '#e2e8f0' : '#475569';
+    o += '<line x1="'+kp1[0].toFixed(1)+'" y1="'+kp1[1].toFixed(1)+'" x2="'+kp2[0].toFixed(1)+'" y2="'+kp2[1].toFixed(1)+'" stroke="'+kcol+'" stroke-width="2.1" stroke-linecap="butt"/>';
+  }
+  o += '<circle cx="'+cx+'" cy="'+cy+'" r="162.5" fill="none" stroke="url(#'+id+'bezelOut)" stroke-width="1.6" opacity=".75"/>';
+  o += '<circle cx="'+cx+'" cy="'+cy+'" r="155" fill="url(#'+id+'bezelOut)" stroke="#475569" stroke-width="1"/>';
+  o += '<circle cx="'+cx+'" cy="'+cy+'" r="147.5" fill="#1e293b"/>';
+  o += '<circle cx="'+cx+'" cy="'+cy+'" r="145.5" fill="url(#'+id+'bezelIn)"/>';
+  o += '</g>';
+
+  /* ===== ③ 象牙白哑光表盘面 + 边缘下沉阴影 ===== */
+  o += '<circle cx="'+cx+'" cy="'+cy+'" r="139.5" fill="url(#'+id+'face)"/>';
+  o += '<circle cx="'+cx+'" cy="'+cy+'" r="139.5" fill="url(#'+id+'innerSh)"/>';
+  o += '<circle cx="'+cx+'" cy="'+cy+'" r="139" fill="none" stroke="#94a3b8" stroke-width="0.9" opacity=".6"/>';
+
+  /* ===== ④ 教学辅助：偏离区间高亮 ===== */
   if(moved){
-    o += '<path d="'+ringSector(112,152,ZERO,endDeg)+'" fill="'+soft+'"/>';
-    o += '<path d="'+arcPath(152,ZERO,endDeg)+'" fill="none" stroke="'+accent+'" stroke-width="3" stroke-linecap="round"/>';
-    o += arcArrow(152,endDeg,accent,cw);
-    o += arcArrow(152,ZERO,accent,!cw);
+    o += '<path d="'+ringSector(102,138,ZERO,endDeg)+'" fill="'+soft+'"/>';
+    o += '<path d="'+arcPath(137.2,ZERO,endDeg)+'" fill="none" stroke="'+accent+'" stroke-width="2.8" stroke-linecap="round"/>';
+    o += arcArrow(137.2,endDeg,accent,cw);
+    o += arcArrow(137.2,ZERO,accent,!cw);
   }
 
-  /* ② 刻度与数字（0 刻度用绿色强调） */
-  var k, major, r1, p1, p2, deg;
+  /* ===== ⑤ 精密三层刻度（10 格主刻度 / 5 格中刻度 / 1 格细刻度） ===== */
+  var k, major, mid, r1, p1, p2, deg;
   for(k=0;k<100;k++){
-    deg = -90 + k*3.6; major = (k%10===0); r1 = major?124:137;
-    p1 = pt(r1,deg); p2 = pt(149,deg);
-    var st = (k===0) ? '#16a34a' : (major?'#1e293b':'#94a3b8');
-    var sw = (k===0) ? 3.2 : (major?2.6:1);
+    deg = -90 + k*3.6;
+    major = (k%10===0);
+    mid   = (!major && k%5===0);
+    r1 = major ? 114 : (mid ? 121 : 126);
+    p1 = pt(r1,deg); p2 = pt(136,deg);
+    var st = (k===0) ? '#15803d' : (major ? '#0f172a' : (mid ? '#334155' : '#64748b'));
+    var sw = (k===0) ? 3.0 : (major ? 2.3 : (mid ? 1.55 : 0.95));
     o += '<line x1="'+p1[0].toFixed(1)+'" y1="'+p1[1].toFixed(1)+'" x2="'+p2[0].toFixed(1)+'" y2="'+p2[1].toFixed(1)+'" stroke="'+st+'" stroke-width="'+sw+'"/>';
   }
+  /* 0 位顶部绿色基准三角标 */
+  o += '<polygon points="'+cx+','+(cy-133)+' '+(cx-4.8)+','+(cy-140.5)+' '+(cx+4.8)+','+(cy-140.5)+'" fill="#15803d"/>';
+
+  /* 刻度数字 */
   for(k=0;k<100;k+=10){
-    var d2 = -90 + k*3.6, pos = pt(106,d2);
-    var fcol = (k===0) ? '#16a34a' : '#334155';
-    o += '<text x="'+pos[0].toFixed(1)+'" y="'+pos[1].toFixed(1)+'" text-anchor="middle" dominant-baseline="central" font-size="'+(k===0?17:15)+'" font-weight="800" fill="'+fcol+'">'+k+'</text>';
+    var d2 = -90 + k*3.6, pos = pt(97,d2);
+    var fcol = (k===0) ? '#15803d' : '#1e293b';
+    o += '<text x="'+pos[0].toFixed(1)+'" y="'+pos[1].toFixed(1)+'" text-anchor="middle" dominant-baseline="central" font-size="'+(k===0?16.5:14.2)+'" font-weight="800" fill="'+fcol+'" style="font-variant-numeric:tabular-nums;">'+k+'</text>';
   }
-  o += '<circle cx="180" cy="180" r="56" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>';
 
-  /* ③ 零位基准线 */
-  var z1 = pt(124,ZERO), z2 = pt(64,ZERO);
-  o += '<line x1="'+z2[0].toFixed(1)+'" y1="'+z2[1].toFixed(1)+'" x2="'+z1[0].toFixed(1)+'" y2="'+z1[1].toFixed(1)+'" stroke="#16a34a" stroke-width="1.6" stroke-dasharray="5 4" opacity=".85"/>';
+  /* 零位基准辅助虚线（从 0 刻度指向中心上方） */
+  var z1 = pt(112,ZERO), z2 = pt(46,ZERO);
+  o += '<line x1="'+z2[0].toFixed(1)+'" y1="'+z2[1].toFixed(1)+'" x2="'+z1[0].toFixed(1)+'" y2="'+z1[1].toFixed(1)+'" stroke="#16a34a" stroke-width="1.4" stroke-dasharray="4 3.5" opacity=".72"/>';
 
-  /* ④ 中心小表盘 */
+  /* 工业表盘铭文 */
+  o += '<text x="'+cx+'" y="'+(cy-48)+'" text-anchor="middle" font-size="11.5" font-weight="700" fill="#334155" letter-spacing="0.6">0.01 mm</text>';
+  o += '<text x="'+cx+'" y="'+(cy-34)+'" text-anchor="middle" font-size="6.8" font-weight="700" fill="#64748b" letter-spacing="1.8">DIAL BORE GAUGE</text>';
+  o += '<text x="'+cx+'" y="'+(cy-23)+'" text-anchor="middle" font-size="6.0" font-weight="600" fill="#94a3b8" letter-spacing="1.4">SHOCK PROOF · JEWELED</text>';
+
+  /* ===== ⑥ 偏心嵌入式小表盘（6点钟方向） ===== */
+  o += '<circle cx="'+SUB_CX+'" cy="'+SUB_CY+'" r="'+(SUB_R+2.2)+'" fill="url(#'+id+'bezelIn)"/>';
+  o += '<circle cx="'+SUB_CX+'" cy="'+SUB_CY+'" r="'+SUB_R+'" fill="url(#'+id+'subFace)" stroke="#64748b" stroke-width="0.9"/>';
+  o += '<circle cx="'+SUB_CX+'" cy="'+SUB_CY+'" r="'+(SUB_R-6)+'" fill="none" stroke="#cbd5e1" stroke-width="0.6" opacity=".7"/>';
+  o += '<circle cx="'+SUB_CX+'" cy="'+SUB_CY+'" r="'+(SUB_R-13)+'" fill="none" stroke="#cbd5e1" stroke-width="0.5" opacity=".55"/>';
+  /* 小表盘 12 细分刻线 + 主刻线 */
+  var sk;
+  for(sk=0; sk<12; sk++){
+    var sdeg = -90 + sk*30;
+    var sMaj = (sk%4===0);
+    var sp1 = pt(sMaj ? SUB_R-8.5 : SUB_R-5, sdeg, SUB_CX, SUB_CY);
+    var sp2 = pt(SUB_R-1.5, sdeg, SUB_CX, SUB_CY);
+    o += '<line x1="'+sp1[0].toFixed(1)+'" y1="'+sp1[1].toFixed(1)+'" x2="'+sp2[0].toFixed(1)+'" y2="'+sp2[1].toFixed(1)+'" stroke="'+(sMaj?'#1e293b':'#94a3b8')+'" stroke-width="'+(sMaj?1.8:0.9)+'"/>';
+  }
   [{v:0,deg:-90},{v:1,deg:30},{v:-1,deg:150}].forEach(function(t){
-    var s1 = pt(44,t.deg), s2 = pt(54,t.deg);
-    o += '<line x1="'+s1[0].toFixed(1)+'" y1="'+s1[1].toFixed(1)+'" x2="'+s2[0].toFixed(1)+'" y2="'+s2[1].toFixed(1)+'" stroke="#475569" stroke-width="2"/>';
-    var lp = pt(32,t.deg);
-    o += '<text x="'+lp[0].toFixed(1)+'" y="'+lp[1].toFixed(1)+'" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" fill="#475569">'+(t.v>0?'+1':(t.v<0?'-1':'0'))+'</text>';
+    var lp = pt(SUB_R-15.5, t.deg, SUB_CX, SUB_CY);
+    o += '<text x="'+lp[0].toFixed(1)+'" y="'+lp[1].toFixed(1)+'" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="800" fill="'+(t.v===0?'#15803d':'#334155')+'">'+(t.v>0?'+1':(t.v<0?'-1':'0'))+'</text>';
   });
 
-  /* ⑤ 指针 */
-  o += '<g class="hand" data-deg="'+bigDeg.toFixed(2)+'" style="transform:rotate(0deg)">'+
-         '<polygon points="180,60 175,180 185,180" fill="#dc2626" stroke="#7f1d1d" stroke-width="0.6"/>'+
-         '<polygon points="180,200 176,180 184,180" fill="#dc2626"/>'+
-         '<circle cx="180" cy="65" r="3.4" fill="#dc2626" stroke="#7f1d1d" stroke-width="0.6"/>'+
+  /* ===== ⑦ 立体指针与真实投影 ===== */
+  /* 小指针（烤蓝钢短针，先渲染并在独立轴心旋转） */
+  o += '<g class="hand hand-small" data-deg="'+smallDeg.toFixed(2)+'" style="transform:rotate(0deg)" filter="url(#'+id+'handSh)">'+
+         '<polygon points="'+SUB_CX+','+(SUB_CY-27)+' '+(SUB_CX-2.6)+','+(SUB_CY+5)+' '+SUB_CX+','+(SUB_CY+8)+' '+(SUB_CX+2.6)+','+(SUB_CY+5)+'" fill="#1d4ed8"/>'+
+         '<polygon points="'+SUB_CX+','+(SUB_CY-27)+' '+SUB_CX+','+(SUB_CY+8)+' '+(SUB_CX+2.6)+','+(SUB_CY+5)+'" fill="#1e3a8a"/>'+
        '</g>';
-  o += '<g class="hand" data-deg="'+smallDeg.toFixed(2)+'" style="transform:rotate(0deg)">'+
-         '<polygon points="180,136 176.5,180 183.5,180" fill="#1d4ed8"/>'+
+  o += '<circle cx="'+SUB_CX+'" cy="'+SUB_CY+'" r="4.2" fill="url(#'+id+'cap)" stroke="#334155" stroke-width="0.6"/>';
+  o += '<circle cx="'+SUB_CX+'" cy="'+SUB_CY+'" r="1.4" fill="#e2e8f0"/>';
+
+  /* 大指针（工业双脊立体红针 + 镂空配重尾翼） */
+  o += '<g class="hand hand-big" data-deg="'+bigDeg.toFixed(2)+'" style="transform:rotate(0deg)" filter="url(#'+id+'handSh)">'+
+         /* 左侧亮红棱面 */
+         '<polygon points="'+cx+','+(cy-130)+' '+(cx-3.8)+','+cy+' '+cx+','+(cy+20)+'" fill="#ef4444"/>'+
+         /* 右侧深红棱面 */
+         '<polygon points="'+cx+','+(cy-130)+' '+(cx+3.8)+','+cy+' '+cx+','+(cy+20)+'" fill="#b91c1c"/>'+
+         /* 尾部配重环 */
+         '<line x1="'+cx+'" y1="'+(cy+12)+'" x2="'+cx+'" y2="'+(cy+33)+'" stroke="#b91c1c" stroke-width="3.2" stroke-linecap="round"/>'+
+         '<circle cx="'+cx+'" cy="'+(cy+32)+'" r="6.2" fill="#dc2626" stroke="#7f1d1d" stroke-width="1"/>'+
+         '<circle cx="'+cx+'" cy="'+(cy+32)+'" r="2.7" fill="#f8fafc"/>'+
        '</g>';
-  o += '<circle cx="180" cy="180" r="6.5" fill="#0f172a"/><circle cx="180" cy="180" r="2.4" fill="#f8fafc"/>';
+
+  /* 大指针中心车削金属轴帽 */
+  o += '<circle cx="'+cx+'" cy="'+cy+'" r="9.6" fill="#1e293b" opacity=".25"/>';
+  o += '<circle cx="'+cx+'" cy="'+cy+'" r="8.6" fill="url(#'+id+'cap)" stroke="#334155" stroke-width="0.9"/>';
+  o += '<circle cx="'+cx+'" cy="'+cy+'" r="4.2" fill="none" stroke="#94a3b8" stroke-width="0.7" opacity=".8"/>';
+  o += '<circle cx="'+cx+'" cy="'+cy+'" r="2.3" fill="#f8fafc"/>';
+  o += '<circle cx="'+(cx-2.4)+'" cy="'+(cy-2.4)+'" r="1.3" fill="#ffffff" opacity=".85"/>';
+
+  /* ===== ⑧ 曲面表蒙玻璃反光层 ===== */
+  o += '<g pointer-events="none">'+
+         '<path d="M '+(cx-132)+' '+(cy-34)+' A 136 136 0 0 1 '+(cx+126)+' '+(cy-52)+' Q '+(cx+8)+' '+(cy-10)+' '+(cx-132)+' '+(cy-34)+' Z" fill="url(#'+id+'glass)"/>'+
+         '<path d="M '+(cx-92)+' '+(cy+102)+' A 136 136 0 0 0 '+(cx+98)+' '+(cy+96)+'" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity=".22"/>'+
+         '<circle cx="'+cx+'" cy="'+cy+'" r="138.6" fill="none" stroke="#ffffff" stroke-width="1.2" opacity=".48"/>'+
+       '</g>';
+
   o += '</svg>';
   return o;
 }
 function setHands(box, g, s, dir){
   if(!box) return;
-  var hands = box.querySelectorAll('.hand');
-  if(hands[0]){ hands[0].style.transition='transform .1s linear'; hands[0].style.transform = 'rotate(' + (g*3.6*dir).toFixed(2) + 'deg)'; }
-  if(hands[1]){ hands[1].style.transition='transform .1s linear'; hands[1].style.transform = 'rotate(' + (s*120).toFixed(2) + 'deg)'; }
+  var big = box.querySelector('.hand-big');
+  var small = box.querySelector('.hand-small');
+  if(big){ big.style.transition='transform .1s linear'; big.style.transform = 'rotate(' + (g*3.6*dir).toFixed(2) + 'deg)'; }
+  if(small){ small.style.transition='transform .1s linear'; small.style.transform = 'rotate(' + (s*120).toFixed(2) + 'deg)'; }
 }
 function playDial(box, g, s, dir){
   if(!box) return;
   void box.offsetWidth;
-  var hands = box.querySelectorAll('.hand');
+  var big = box.querySelector('.hand-big');
+  var small = box.querySelector('.hand-small');
   var t = 'transform .8s cubic-bezier(.22,1,.36,1)';
-  if(hands[0]){ hands[0].style.transition = t; hands[0].style.transform = 'rotate(' + (g*3.6*dir).toFixed(2) + 'deg)'; }
-  if(hands[1]){ hands[1].style.transition = t; hands[1].style.transform = 'rotate(' + (s*120).toFixed(2) + 'deg)'; }
+  if(big){ big.style.transition = t; big.style.transform = 'rotate(' + (g*3.6*dir).toFixed(2) + 'deg)'; }
+  if(small){ small.style.transition = t; small.style.transform = 'rotate(' + (s*120).toFixed(2) + 'deg)'; }
 }
 
 /* ==================== 路由 ==================== */
@@ -475,54 +652,220 @@ var STRUCT_PARTS = {
 };
 
 function viewStruct(){
+  var hx = 180, hy = 116;
+  var headKnurl = '', headTicks = '', i, deg, a1, a2;
+  for(i=0; i<60; i++){
+    deg = i * 6;
+    a1 = pt(76.5, deg, hx, hy); a2 = pt(82, deg, hx, hy);
+    headKnurl += '<line x1="'+a1[0].toFixed(1)+'" y1="'+a1[1].toFixed(1)+'" x2="'+a2[0].toFixed(1)+'" y2="'+a2[1].toFixed(1)+'" stroke="'+(i%2===0?'#e2e8f0':'#475569')+'" stroke-width="2.0"/>';
+  }
+  for(i=0; i<100; i+=2){
+    deg = -90 + i * 3.6;
+    var maj = (i%10===0);
+    a1 = pt(maj ? 57 : 62, deg, hx, hy); a2 = pt(67, deg, hx, hy);
+    headTicks += '<line x1="'+a1[0].toFixed(1)+'" y1="'+a1[1].toFixed(1)+'" x2="'+a2[0].toFixed(1)+'" y2="'+a2[1].toFixed(1)+'" stroke="'+(i===0?'#15803d':(maj?'#0f172a':'#64748b'))+'" stroke-width="'+(i===0?2.2:(maj?1.5:0.8))+'"/>';
+  }
+  var gripGrooves = '';
+  for(i=0; i<7; i++){
+    var gy = 263 + i * 8;
+    gripGrooves += '<line x1="162" y1="'+gy+'" x2="198" y2="'+gy+'" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round" opacity=".75"/>'+
+                   '<line x1="163" y1="'+(gy+1.6)+'" x2="197" y2="'+(gy+1.6)+'" stroke="#64748b" stroke-width="0.8" stroke-linecap="round" opacity=".35"/>';
+  }
+
   var svg = ''+
-  '<svg viewBox="0 0 340 470" style="width:100%;max-width:360px;display:block;margin:0 auto;">'+
-    '<g class="part" data-part="head">'+
-      '<circle cx="170" cy="120" r="80" fill="#ffffff" stroke="#94a3b8" stroke-width="3"/>'+
-      '<circle cx="170" cy="120" r="68" fill="none" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3 4"/>'+
-      '<line x1="170" y1="120" x2="170" y2="70" stroke="#dc2626" stroke-width="3.5" stroke-linecap="round"/>'+
-      '<circle cx="170" cy="120" r="6" fill="#334155"/>'+
-      '<text x="170" y="152" text-anchor="middle" font-size="14" font-weight="700" fill="#475569">百分表</text>'+
-      '<text x="170" y="168" text-anchor="middle" font-size="11" fill="#94a3b8">0.01 mm</text>'+
+  '<svg viewBox="0 0 360 462" style="width:100%;max-width:360px;display:block;margin:0 auto;overflow:visible;">'+
+    '<defs>'+
+      '<filter id="stSh" x="-12%" y="-6%" width="124%" height="118%">'+
+        '<feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#0f172a" flood-opacity=".18"/>'+
+      '</filter>'+
+      '<linearGradient id="stCylV" x1="0" y1="0" x2="1" y2="0">'+
+        '<stop offset="0%" stop-color="#475569"/>'+
+        '<stop offset="20%" stop-color="#cbd5e1"/>'+
+        '<stop offset="36%" stop-color="#ffffff"/>'+
+        '<stop offset="56%" stop-color="#94a3b8"/>'+
+        '<stop offset="80%" stop-color="#e2e8f0"/>'+
+        '<stop offset="100%" stop-color="#334155"/>'+
+      '</linearGradient>'+
+      '<linearGradient id="stCylH" x1="0" y1="0" x2="0" y2="1">'+
+        '<stop offset="0%" stop-color="#475569"/>'+
+        '<stop offset="22%" stop-color="#e2e8f0"/>'+
+        '<stop offset="38%" stop-color="#ffffff"/>'+
+        '<stop offset="62%" stop-color="#94a3b8"/>'+
+        '<stop offset="84%" stop-color="#cbd5e1"/>'+
+        '<stop offset="100%" stop-color="#334155"/>'+
+      '</linearGradient>'+
+      '<linearGradient id="stGrip" x1="0" y1="0" x2="1" y2="0">'+
+        '<stop offset="0%" stop-color="#0f172a"/>'+
+        '<stop offset="22%" stop-color="#334155"/>'+
+        '<stop offset="40%" stop-color="#475569"/>'+
+        '<stop offset="72%" stop-color="#1e293b"/>'+
+        '<stop offset="100%" stop-color="#020617"/>'+
+      '</linearGradient>'+
+      '<linearGradient id="stBezelOut" x1="0.15" y1="0.08" x2="0.85" y2="0.92">'+
+        '<stop offset="0%" stop-color="#f8fafc"/>'+
+        '<stop offset="24%" stop-color="#94a3b8"/>'+
+        '<stop offset="48%" stop-color="#f1f5f9"/>'+
+        '<stop offset="74%" stop-color="#475569"/>'+
+        '<stop offset="100%" stop-color="#cbd5e1"/>'+
+      '</linearGradient>'+
+      '<linearGradient id="stBezelIn" x1="0.85" y1="0.9" x2="0.15" y2="0.1">'+
+        '<stop offset="0%" stop-color="#ffffff"/>'+
+        '<stop offset="32%" stop-color="#cbd5e1"/>'+
+        '<stop offset="60%" stop-color="#64748b"/>'+
+        '<stop offset="100%" stop-color="#334155"/>'+
+      '</linearGradient>'+
+      '<radialGradient id="stFace" cx="46%" cy="38%" r="60%">'+
+        '<stop offset="0%" stop-color="#ffffff"/>'+
+        '<stop offset="72%" stop-color="#f8f9f7"/>'+
+        '<stop offset="100%" stop-color="#dfe4ec"/>'+
+      '</radialGradient>'+
+      '<linearGradient id="stGlass" x1="0.18" y1="0.04" x2="0.68" y2="0.72">'+
+        '<stop offset="0%" stop-color="#ffffff" stop-opacity=".46"/>'+
+        '<stop offset="44%" stop-color="#ffffff" stop-opacity=".12"/>'+
+        '<stop offset="68%" stop-color="#ffffff" stop-opacity="0"/>'+
+      '</linearGradient>'+
+      '<linearGradient id="stBridge" x1="0" y1="0" x2="1" y2="1">'+
+        '<stop offset="0%" stop-color="#f1f5f9"/>'+
+        '<stop offset="30%" stop-color="#94a3b8"/>'+
+        '<stop offset="55%" stop-color="#ffffff"/>'+
+        '<stop offset="82%" stop-color="#64748b"/>'+
+        '<stop offset="100%" stop-color="#334155"/>'+
+      '</linearGradient>'+
+      '<radialGradient id="stCarbide" cx="34%" cy="30%" r="68%">'+
+        '<stop offset="0%" stop-color="#ffffff"/>'+
+        '<stop offset="35%" stop-color="#cbd5e1"/>'+
+        '<stop offset="75%" stop-color="#475569"/>'+
+        '<stop offset="100%" stop-color="#0f172a"/>'+
+      '</radialGradient>'+
+    '</defs>'+
+
+    '<g filter="url(#stSh)">'+
+      /* ① 表杆与底部横向测头座 (stem) */
+      '<g class="part" data-part="stem">'+
+        /* 顶部表头夹紧套筒 */
+        '<rect x="167" y="196" width="26" height="28" rx="3" fill="url(#stCylV)" stroke="#475569" stroke-width="0.9"/>'+
+        '<line x1="168" y1="205" x2="192" y2="205" stroke="#334155" stroke-width="0.9" opacity=".55"/>'+
+        /* 镀铬主表杆 */
+        '<rect x="172" y="223" width="16" height="134" fill="url(#stCylV)" stroke="#475569" stroke-width="0.8"/>'+
+        /* 底部测头座加强法兰 */
+        '<rect x="166" y="344" width="28" height="14" rx="2" fill="url(#stCylV)" stroke="#475569" stroke-width="0.8"/>'+
+        /* 横向精密测量头座本体 */
+        '<rect x="92" y="355" width="176" height="20" rx="5" fill="url(#stCylH)" stroke="#475569" stroke-width="1"/>'+
+        '<rect x="158" y="352" width="44" height="26" rx="4" fill="url(#stCylH)" stroke="#475569" stroke-width="0.9"/>'+
+        '<circle cx="180" cy="365" r="4.2" fill="url(#stCarbide)" stroke="#334155" stroke-width="0.7"/>'+
+      '</g>'+
+
+      /* ② 隔热手柄 (grip) */
+      '<g class="part" data-part="grip">'+
+        /* 上下镀铬金属箍环 */
+        '<rect x="160" y="248" width="40" height="7" rx="3" fill="url(#stCylV)" stroke="#475569" stroke-width="0.8"/>'+
+        '<rect x="160" y="317" width="40" height="7" rx="3" fill="url(#stCylV)" stroke="#475569" stroke-width="0.8"/>'+
+        /* 炭黑防滑隔热套本体 */
+        '<rect x="157" y="254" width="46" height="64" rx="9" fill="url(#stGrip)" stroke="#0f172a" stroke-width="1"/>'+
+        gripGrooves+
+      '</g>'+
+
+      /* ③ 紧固螺钉 / 锁紧螺母 (screw) */
+      '<g class="part" data-part="screw">'+
+        /* 螺纹连接颈部 */
+        '<rect x="193" y="207" width="14" height="8" rx="1.5" fill="url(#stCylH)" stroke="#475569" stroke-width="0.8"/>'+
+        '<line x1="197" y1="207" x2="197" y2="215" stroke="#334155" stroke-width="0.9"/>'+
+        '<line x1="201" y1="207" x2="201" y2="215" stroke="#334155" stroke-width="0.9"/>'+
+        '<line x1="205" y1="207" x2="205" y2="215" stroke="#334155" stroke-width="0.9"/>'+
+        /* 滚花圆柱头锁紧手轮 */
+        '<rect x="206" y="198" width="15" height="26" rx="3.5" fill="url(#stCylH)" stroke="#334155" stroke-width="1"/>'+
+        '<line x1="209" y1="202" x2="218" y2="202" stroke="#475569" stroke-width="1.2"/>'+
+        '<line x1="209" y1="207" x2="218" y2="207" stroke="#475569" stroke-width="1.2"/>'+
+        '<line x1="209" y1="212" x2="218" y2="212" stroke="#475569" stroke-width="1.2"/>'+
+        '<line x1="209" y1="217" x2="218" y2="217" stroke="#475569" stroke-width="1.2"/>'+
+        '<line x1="209" y1="221" x2="218" y2="221" stroke="#475569" stroke-width="1.2"/>'+
+      '</g>'+
+
+      /* ④ 弧形不锈钢定心桥 (bridge) */
+      '<g class="part" data-part="bridge">'+
+        /* 两侧导向支承柱与滑脚 */
+        '<rect x="118" y="374" width="10" height="20" rx="2" fill="url(#stCylV)" stroke="#475569" stroke-width="0.8"/>'+
+        '<rect x="232" y="374" width="10" height="20" rx="2" fill="url(#stCylV)" stroke="#475569" stroke-width="0.8"/>'+
+        /* 护桥弧形钢梁 */
+        '<path d="M 116 388 Q 180 434 244 388 L 240 398 Q 180 446 120 398 Z" fill="url(#stBridge)" stroke="#334155" stroke-width="1" stroke-linejoin="round"/>'+
+        '<path d="M 122 392 Q 180 434 238 392" fill="none" stroke="#ffffff" stroke-width="1.4" opacity=".65"/>'+
+        /* 两侧定心圆滑脚与中心铰接销 */
+        '<circle cx="122" cy="390" r="6.8" fill="url(#stCarbide)" stroke="#334155" stroke-width="0.9"/>'+
+        '<circle cx="238" cy="390" r="6.8" fill="url(#stCarbide)" stroke="#334155" stroke-width="0.9"/>'+
+        '<rect x="175" y="375" width="10" height="38" rx="3" fill="url(#stCylV)" stroke="#475569" stroke-width="0.8"/>'+
+        '<circle cx="180" cy="412" r="4.5" fill="url(#stCarbide)" stroke="#334155" stroke-width="0.8"/>'+
+      '</g>'+
+
+      /* ⑤ 可换测头 / 接长杆 (fixed，左侧) */
+      '<g class="part" data-part="fixed">'+
+        /* 锁紧螺母 */
+        '<rect x="81" y="355" width="12" height="20" rx="2.5" fill="url(#stCylH)" stroke="#334155" stroke-width="0.9"/>'+
+        '<line x1="84" y1="359" x2="90" y2="359" stroke="#475569" stroke-width="1"/>'+
+        '<line x1="84" y1="365" x2="90" y2="365" stroke="#475569" stroke-width="1"/>'+
+        '<line x1="84" y1="371" x2="90" y2="371" stroke="#475569" stroke-width="1"/>'+
+        /* 阶梯接长杆 */
+        '<rect x="48" y="359.5" width="34" height="11" rx="2" fill="url(#stCylH)" stroke="#475569" stroke-width="0.8"/>'+
+        /* 硬质合金球形测量头 */
+        '<circle cx="46" cy="365" r="8.8" fill="url(#stCarbide)" stroke="#334155" stroke-width="0.9"/>'+
+      '</g>'+
+
+      /* ⑥ 活动测头 (move，右侧) */
+      '<g class="part" data-part="move">'+
+        /* 导向衬套 */
+        '<rect x="267" y="357" width="14" height="16" rx="2.5" fill="url(#stCylH)" stroke="#475569" stroke-width="0.9"/>'+
+        /* 可伸缩精密测杆 */
+        '<rect x="280" y="360.5" width="28" height="9" rx="2" fill="url(#stCylH)" stroke="#475569" stroke-width="0.8"/>'+
+        /* 硬质合金球形测量头 */
+        '<circle cx="310" cy="365" r="8.8" fill="url(#stCarbide)" stroke="#334155" stroke-width="0.9"/>'+
+      '</g>'+
+
+      /* ⑦ 百分表表头 (head，缩微超拟真表头) */
+      '<g class="part" data-part="head">'+
+        /* 顶部防尘帽 */
+        '<rect x="172" y="16" width="16" height="17" rx="3" fill="url(#stCylV)" stroke="#475569" stroke-width="0.8"/>'+
+        '<rect x="170" y="29" width="20" height="7" rx="2" fill="url(#stCylV)" stroke="#475569" stroke-width="0.7"/>'+
+        /* 右上表圈锁紧旋钮 */
+        '<g transform="translate('+hx+','+hy+') rotate(-48)">'+
+          '<rect x="78" y="-6" width="11" height="12" rx="2" fill="#1e293b"/>'+
+          '<rect x="87" y="-8" width="9" height="16" rx="2.5" fill="url(#stCylV)" stroke="#334155" stroke-width="0.8"/>'+
+        '</g>'+
+        /* 滚花金属表圈与倒角 */
+        '<circle cx="'+hx+'" cy="'+hy+'" r="82" fill="#334155"/>'+
+        headKnurl+
+        '<circle cx="'+hx+'" cy="'+hy+'" r="77" fill="url(#stBezelOut)" stroke="#475569" stroke-width="0.9"/>'+
+        '<circle cx="'+hx+'" cy="'+hy+'" r="72" fill="#1e293b"/>'+
+        '<circle cx="'+hx+'" cy="'+hy+'" r="70.5" fill="url(#stBezelIn)"/>'+
+        /* 象牙白表盘面与刻度 */
+        '<circle cx="'+hx+'" cy="'+hy+'" r="67.5" fill="url(#stFace)" stroke="#94a3b8" stroke-width="0.7"/>'+
+        headTicks+
+        '<text x="'+hx+'" y="'+(hy-24)+'" text-anchor="middle" font-size="8.5" font-weight="800" fill="#334155">0.01 mm</text>'+
+        '<text x="'+hx+'" y="'+(hy-14)+'" text-anchor="middle" font-size="5.5" font-weight="700" fill="#64748b" letter-spacing="1.2">DIAL BORE GAUGE</text>'+
+        /* 缩微偏心小表盘 */
+        '<circle cx="'+hx+'" cy="'+(hy+26)+'" r="16.5" fill="#f1f5f9" stroke="#64748b" stroke-width="0.8"/>'+
+        '<line x1="'+hx+'" y1="'+(hy+26)+'" x2="'+hx+'" y2="'+(hy+13)+'" stroke="#1d4ed8" stroke-width="1.8" stroke-linecap="round"/>'+
+        '<circle cx="'+hx+'" cy="'+(hy+26)+'" r="2.4" fill="#334155"/>'+
+        /* 立体红大指针与中心轴帽 */
+        '<polygon points="'+hx+','+(hy-60)+' '+(hx-2.6)+','+hy+' '+hx+','+(hy+13)+'" fill="#ef4444"/>'+
+        '<polygon points="'+hx+','+(hy-60)+' '+(hx+2.6)+','+hy+' '+hx+','+(hy+13)+'" fill="#b91c1c"/>'+
+        '<circle cx="'+hx+'" cy="'+(hy+15)+'" r="3.4" fill="#dc2626" stroke="#7f1d1d" stroke-width="0.6"/>'+
+        '<circle cx="'+hx+'" cy="'+(hy+15)+'" r="1.4" fill="#f8fafc"/>'+
+        '<circle cx="'+hx+'" cy="'+hy+'" r="5.4" fill="url(#stCarbide)" stroke="#334155" stroke-width="0.8"/>'+
+        '<circle cx="'+hx+'" cy="'+hy+'" r="1.6" fill="#ffffff"/>'+
+        /* 曲面玻璃月牙反光 */
+        '<path d="M '+(hx-64)+' '+(hy-16)+' A 66 66 0 0 1 '+(hx+61)+' '+(hy-26)+' Q '+(hx+4)+' '+(hy-4)+' '+(hx-64)+' '+(hy-16)+' Z" fill="url(#stGlass)" pointer-events="none"/>'+
+      '</g>'+
     '</g>'+
-    '<g class="part" data-part="stem">'+
-      '<rect x="162" y="198" width="16" height="152" rx="2" fill="#94a3b8"/>'+
-      '<rect x="163" y="196" width="14" height="14" fill="#cbd5e1"/>'+
-    '</g>'+
-    '<g class="part" data-part="grip">'+
-      '<rect x="150" y="252" width="40" height="54" rx="13" fill="#475569"/>'+
-      '<line x1="155" y1="263" x2="185" y2="263" stroke="#334155" stroke-width="2.5"/>'+
-      '<line x1="155" y1="278" x2="185" y2="278" stroke="#334155" stroke-width="2.5"/>'+
-      '<line x1="155" y1="293" x2="185" y2="293" stroke="#334155" stroke-width="2.5"/>'+
-    '</g>'+
-    '<g class="part" data-part="screw">'+
-      '<circle cx="202" cy="210" r="9" fill="#94a3b8" stroke="#475569" stroke-width="1.5"/>'+
-      '<line x1="197" y1="210" x2="207" y2="210" stroke="#1e293b" stroke-width="2"/>'+
-      '<line x1="202" y1="205" x2="202" y2="215" stroke="#1e293b" stroke-width="2"/>'+
-    '</g>'+
-    '<rect x="78" y="318" width="184" height="16" rx="8" fill="#94a3b8" pointer-events="none"/>'+
-    '<g class="part" data-part="bridge">'+
-      '<path d="M118 336 Q170 380 222 336" fill="none" stroke="#7c3aed" stroke-width="11" stroke-linecap="round"/>'+
-      '<circle cx="118" cy="336" r="7" fill="#7c3aed"/>'+
-      '<circle cx="222" cy="336" r="7" fill="#7c3aed"/>'+
-    '</g>'+
-    '<g class="part" data-part="fixed">'+
-      '<rect x="48" y="321" width="34" height="10" rx="4" fill="#64748b"/>'+
-      '<circle cx="48" cy="326" r="9" fill="#475569"/>'+
-    '</g>'+
-    '<g class="part" data-part="move">'+
-      '<rect x="258" y="321" width="32" height="10" rx="4" fill="#64748b"/>'+
-      '<circle cx="290" cy="326" r="9" fill="#475569"/>'+
-    '</g>'+
+
     /* 命中区：透明覆盖层，七块互不重叠，手机上也能点得中 */
     '<g id="hitLayer">'+
-      '<circle class="hit" data-part="head" cx="170" cy="120" r="80" fill="transparent" pointer-events="all"/>'+
-      '<rect class="hit" data-part="stem" x="150" y="200" width="36" height="52" rx="6" fill="transparent" pointer-events="all"/>'+
-      '<rect class="hit" data-part="grip" x="146" y="252" width="48" height="56" rx="10" fill="transparent" pointer-events="all"/>'+
-      '<circle class="hit" data-part="screw" cx="202" cy="210" r="14" fill="transparent" pointer-events="all"/>'+
-      '<rect class="hit" data-part="fixed" x="38" y="306" width="52" height="34" rx="8" fill="transparent" pointer-events="all"/>'+
-      '<rect class="hit" data-part="move" x="252" y="306" width="52" height="34" rx="8" fill="transparent" pointer-events="all"/>'+
-      '<path class="hit" data-part="bridge" d="M118 336 Q170 380 222 336" fill="none" stroke="transparent" stroke-width="30" pointer-events="all"/>'+
+      '<circle class="hit" data-part="head" cx="'+hx+'" cy="'+hy+'" r="84" fill="transparent" pointer-events="all"/>'+
+      '<rect class="hit" data-part="stem" x="156" y="200" width="38" height="48" rx="6" fill="transparent" pointer-events="all"/>'+
+      '<rect class="hit" data-part="stem" x="156" y="324" width="48" height="46" rx="6" fill="transparent" pointer-events="all"/>'+
+      '<rect class="hit" data-part="grip" x="150" y="248" width="60" height="76" rx="10" fill="transparent" pointer-events="all"/>'+
+      '<rect class="hit" data-part="screw" x="194" y="192" width="36" height="38" rx="8" fill="transparent" pointer-events="all"/>'+
+      '<rect class="hit" data-part="fixed" x="28" y="344" width="70" height="42" rx="8" fill="transparent" pointer-events="all"/>'+
+      '<rect class="hit" data-part="move" x="262" y="344" width="70" height="42" rx="8" fill="transparent" pointer-events="all"/>'+
+      '<path class="hit" data-part="bridge" d="M 112 384 Q 180 444 248 384" fill="none" stroke="transparent" stroke-width="34" pointer-events="all"/>'+
     '</g>'+
   '</svg>';
 
@@ -532,7 +875,7 @@ function viewStruct(){
     '<div class="grid two">'+
       '<div class="card fade-up">'+
         '<h2 class="sec">结构图 · 点一点部件</h2>'+
-        '<p class="mut mt-s">点击图中任意部件（含图外的紫色定心桥），右侧会显示它的名称、作用和要点。</p>'+
+        '<p class="mut mt-s">点击图中任意部件（含底部弧形定心桥），右侧会显示它的名称、作用和要点。</p>'+
         '<div class="mt" id="structSvg">'+svg+'</div>'+
         '<p class="mut mt" style="text-align:center;">已认知 <b id="structCnt" style="color:#1d4ed8;">0</b> / 7 个部件</p>'+
       '</div>'+
@@ -605,7 +948,7 @@ function renderZero(){
     '<div class="grid two">'+
       '<div class="card fade-up">'+
         '<div class="between mb"><h3 class="sec">表盘状态</h3><span class="mut" id="zeroDispTxt">预压 0.30 mm</span></div>'+
-        '<div id="zeroDial">'+dialSVG(zs.disp)+'</div>'+
+        '<div id="zeroDial">'+dialSVG({ g:zs.disp.g, s:zs.disp.s, dir:zs.disp.dir, showArc:false })+'</div>'+
         '<p class="mut mt" style="text-align:center;">大指针 0.01 mm/格 · 小指针 1 mm/格</p>'+
       '</div>'+
       '<div class="card fade-up" id="zeroPanel"></div>'+
