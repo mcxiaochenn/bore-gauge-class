@@ -17,7 +17,9 @@ const (
 	maxEvents    = 200 // 每个房间的课堂动态最多保留多少条
 	boardEvents  = 40  // 看板一次返回多少条
 	onlineWindow = 120 * time.Second
-	fileVersion  = 4
+	fileVersion  = 5
+	// readTargetVersion 是引入 read_target 的版本；之后升级 data.json 不能重置老师已经设置的题量。
+	readTargetVersion = 4
 
 	// defaultReadTarget 是每轮读数练习的默认题量；老师可以改成 0（不限）或 5/10/15/20。
 	defaultReadTarget = 5
@@ -123,6 +125,8 @@ type Student struct {
 	PreAnswer  string         `json:"pre_answer,omitempty"`
 	Read       ReadStats      `json:"read"`
 	Reasons    map[string]int `json:"reasons"`
+	EID        string         `json:"eid,omitempty"`
+	Evaluation *StudentEval   `json:"evaluation,omitempty"`
 }
 
 type Event struct {
@@ -229,7 +233,7 @@ func NewStore(path string) (*Store, error) {
 	return s, nil
 }
 
-// load 兼容 v1（扁平的 sid -> 学生）、v2（两档角色）、v3（三级角色）和 v4（带题量配置）。
+// load 兼容 v1（扁平的 sid -> 学生）、v2（两档角色）、v3（三级角色）、v4（带题量配置）和 v5（带评价）。
 func (s *Store) load(buf []byte) error {
 	var head struct {
 		Version int `json:"version"`
@@ -288,7 +292,7 @@ func (s *Store) load(buf []byte) error {
 // applyReadTargetDefaults 给旧版本数据文件补默认题量。
 // 老文件里根本没有 read_target 字段，解析出来是 0，不能直接当成「不限题数」。
 func (s *Store) applyReadTargetDefaults(fromVersion int) {
-	if fromVersion >= fileVersion {
+	if fromVersion >= readTargetVersion {
 		return
 	}
 	for _, r := range s.rooms {
@@ -318,6 +322,8 @@ func (s *Store) normalize() {
 		if r.ReadTarget < 0 || r.ReadTarget > readTargetMax {
 			r.ReadTarget = defaultReadTarget
 		}
+		seenEID := make(map[string]bool, len(r.Students))
+		changedEID := false
 		for sid, st := range r.Students {
 			st.SID = sid
 			if st.Reasons == nil {
@@ -328,6 +334,22 @@ func (s *Store) normalize() {
 					st.Reasons[k] = 0
 				}
 			}
+			if st.EID != "" && !seenEID[st.EID] {
+				seenEID[st.EID] = true
+			} else {
+				for {
+					eid := randToken(8)
+					if !seenEID[eid] {
+						st.EID = eid
+						seenEID[eid] = true
+						changedEID = true
+						break
+					}
+				}
+			}
+		}
+		if changedEID {
+			s.dirty = true
 		}
 		if len(r.Events) > maxEvents {
 			r.Events = r.Events[:maxEvents]
@@ -410,6 +432,7 @@ func (s *Store) snapshotLocked() fileData {
 			for k, v := range st.Reasons {
 				sc.Reasons[k] = v
 			}
+			sc.Evaluation = cloneStudentEval(st.Evaluation)
 			rc.Students[sid] = &sc
 		}
 		f.Rooms[name] = rc
@@ -690,6 +713,7 @@ func (s *Store) Login(room, class, no, name string) (sid string, isNew bool, err
 		LoginAt:    now,
 		LastActive: now,
 		Reasons:    map[string]int{},
+		EID:        s.newEvalIDLocked(r),
 	}
 	for _, k := range reasonKeys {
 		st.Reasons[k] = 0
@@ -710,6 +734,23 @@ func (s *Store) newSIDLocked(r *Room) string {
 		sid := randToken(6)
 		if _, exists := r.Students[sid]; !exists {
 			return sid
+		}
+	}
+}
+
+// newEvalIDLocked 给评价接口生成一个公开的学生定位符，和登录用的 SID 分开，避免把 sid 暴露给同班同学。
+func (s *Store) newEvalIDLocked(r *Room) string {
+	for {
+		eid := randToken(8)
+		used := false
+		for _, st := range r.Students {
+			if st.EID == eid {
+				used = true
+				break
+			}
+		}
+		if !used {
+			return eid
 		}
 	}
 }
@@ -809,6 +850,146 @@ func (s *Store) Reset(room string) error {
 	return s.Flush()
 }
 
+/* ---------------------------------------------------------------- 评价 */
+
+// EvalState 返回某个学生评价页需要的全部数据；同班互评名单只带公开的 EID，不带对方的 SID。
+func (s *Store) EvalState(room, sid string) (StudentEvalState, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out StudentEvalState
+	if _, ok := s.users[room]; !ok {
+		return out, ErrUnknownTeacher
+	}
+	r := s.roomLocked(room)
+	if r == nil {
+		return out, ErrUnknownSID
+	}
+	me := r.Students[sid]
+	if me == nil {
+		return out, ErrUnknownSID
+	}
+	out.Me = EvalMe{Name: me.Name, Class: me.Class, No: me.No, EID: me.EID}
+	if me.Evaluation != nil {
+		if evalSheetValid(me.Evaluation.Self) {
+			out.SelfScores = append([]int(nil), me.Evaluation.Self.Scores...)
+		}
+		out.TeacherDone = evalSheetValid(me.Evaluation.Teacher)
+	}
+	out.Result = buildEvalView(me.Evaluation)
+	out.ReceivedPeerCount = out.Result.PeerCount
+	out.Peers = make([]EvalPeerView, 0)
+	for _, st := range r.Students {
+		if st.SID == sid || st.Class != me.Class {
+			continue
+		}
+		p := EvalPeerView{EID: st.EID, Name: st.Name, Class: st.Class, No: st.No}
+		// 我给这位同学的评分存在对方的 Peers[sid] 里（key 是评价人）；不是我自己收到的 Peers。
+		if st.Evaluation != nil {
+			if sheet := st.Evaluation.Peers[sid]; evalSheetValid(sheet) {
+				p.MyScores = append([]int(nil), sheet.Scores...)
+			}
+		}
+		out.Peers = append(out.Peers, p)
+	}
+	sortEvalPeers(out.Peers)
+	return out, nil
+}
+
+// SetSelfEval 写入/覆盖学生给自己的五项原始分。
+func (s *Store) SetSelfEval(room, sid string, scores []int) error {
+	if err := validateEvalScores(scores); err != nil {
+		return err
+	}
+	now := nowMS()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.users[room]; !ok {
+		return ErrUnknownTeacher
+	}
+	r := s.roomLocked(room)
+	if r == nil || r.Students[sid] == nil {
+		return ErrUnknownSID
+	}
+	st := r.Students[sid]
+	if st.Evaluation == nil {
+		st.Evaluation = &StudentEval{}
+	}
+	st.Evaluation.Self = &EvalSheet{Scores: append([]int(nil), scores...), At: now}
+	s.markDirtyLocked()
+	return nil
+}
+
+// SetPeerEval 写入/覆盖评价人 sid 对同班目标学生 targetEID 的互评；每个评价人对同一目标只留一份。
+func (s *Store) SetPeerEval(room, sid, targetEID string, scores []int) error {
+	if err := validateEvalScores(scores); err != nil {
+		return err
+	}
+	now := nowMS()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.users[room]; !ok {
+		return ErrUnknownTeacher
+	}
+	r := s.roomLocked(room)
+	if r == nil || r.Students[sid] == nil {
+		return ErrUnknownSID
+	}
+	evaluator := r.Students[sid]
+	var target *Student
+	for _, st := range r.Students {
+		if st.EID == targetEID {
+			target = st
+			break
+		}
+	}
+	if target == nil {
+		return ErrUnknownEvalTarget
+	}
+	if target.SID == sid {
+		return ErrBadEvalTarget
+	}
+	if target.Class != evaluator.Class {
+		return ErrBadEvalTarget
+	}
+	if target.Evaluation == nil {
+		target.Evaluation = &StudentEval{}
+	}
+	if target.Evaluation.Peers == nil {
+		target.Evaluation.Peers = make(map[string]*EvalSheet)
+	}
+	target.Evaluation.Peers[sid] = &EvalSheet{Scores: append([]int(nil), scores...), At: now}
+	s.markDirtyLocked()
+	return nil
+}
+
+// SetTeacherEval 写入/覆盖老师给某个学生的师评；调用前已由 requireUser 校验老师身份。
+func (s *Store) SetTeacherEval(room, targetEID string, scores []int) error {
+	if err := validateEvalScores(scores); err != nil {
+		return err
+	}
+	now := nowMS()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.users[room]; !ok {
+		return ErrUnknownTeacher
+	}
+	r := s.roomLocked(room)
+	if r == nil {
+		return ErrUnknownEvalTarget
+	}
+	for _, st := range r.Students {
+		if st.EID == targetEID {
+			if st.Evaluation == nil {
+				st.Evaluation = &StudentEval{}
+			}
+			st.Evaluation.Teacher = &EvalSheet{Scores: append([]int(nil), scores...), At: now}
+			s.markDirtyLocked()
+			return nil
+		}
+	}
+	return ErrUnknownEvalTarget
+}
+
 /* ---------------------------------------------------------------- 聚合 */
 
 type BoardStudent struct {
@@ -816,6 +997,8 @@ type BoardStudent struct {
 	No         string   `json:"no,omitempty"`
 	Name       string   `json:"name"`
 	Class      string   `json:"cls"`
+	EID        string   `json:"eid"`
+	Evaluation EvalView `json:"evaluation"`
 	Progress   Progress `json:"progress"`
 	PreAnswer  string   `json:"pre_answer,omitempty"`
 	Done       int      `json:"done"`
@@ -915,6 +1098,7 @@ func (s *Store) Board(room string) Board {
 
 		b.Students = append(b.Students, BoardStudent{
 			SID: sid, No: st.No, Name: st.Name, Class: st.Class,
+			EID: st.EID, Evaluation: buildEvalView(st.Evaluation),
 			Progress: st.Progress, PreAnswer: st.PreAnswer, Done: done,
 			Total: st.Read.Total, Right: st.Read.Right, Wrong: wrong, Best: st.Read.Best,
 			Rate: rate, Active: active, LastActive: st.LastActive, LoginAt: st.LoginAt,
@@ -966,7 +1150,13 @@ func (s *Store) CSV(room string) []byte {
 	rows := make([]*Student, 0)
 	if r := s.roomLocked(room); r != nil {
 		for _, st := range r.Students {
-			rows = append(rows, st)
+			cp := *st
+			cp.Reasons = make(map[string]int, len(st.Reasons))
+			for k, v := range st.Reasons {
+				cp.Reasons[k] = v
+			}
+			cp.Evaluation = cloneStudentEval(st.Evaluation)
+			rows = append(rows, &cp)
 		}
 	}
 	s.mu.Unlock()
@@ -985,6 +1175,7 @@ func (s *Store) CSV(room string) []byte {
 		b.WriteString(",")
 		b.WriteString(reasonLabels[k])
 	}
+	b.WriteString(",评价自评,评价互评份数,评价师评,评价实得分_前期准备,评价实得分_零位校对,评价实得分_实操过程,评价实得分_记录判定,评价实得分_7S,评价总分")
 	b.WriteString("\n")
 
 	for _, st := range rows {
@@ -1005,6 +1196,27 @@ func (s *Store) CSV(room string) []byte {
 		b.WriteString(fmt.Sprintf("%d,%d,%s,%d", st.Read.Total, st.Read.Right, rate, st.Read.Best))
 		for _, k := range reasonKeys {
 			b.WriteString(fmt.Sprintf(",%d", st.Reasons[k]))
+		}
+		ev := buildEvalView(st.Evaluation)
+		selfStatus, teacherStatus := "未交", "未交"
+		if len(ev.SelfScores) > 0 {
+			selfStatus = "已交"
+		}
+		if len(ev.TeacherScores) > 0 {
+			teacherStatus = "已交"
+		}
+		b.WriteString(fmt.Sprintf(",%s,%d,%s", selfStatus, ev.PeerCount, teacherStatus))
+		for i := range evalItems {
+			if ev.Ready && i < len(ev.Weighted) {
+				b.WriteString(fmt.Sprintf(",%.2f", ev.Weighted[i]))
+			} else {
+				b.WriteString(",")
+			}
+		}
+		if ev.Ready && ev.Total != nil {
+			b.WriteString(fmt.Sprintf(",%.2f", *ev.Total))
+		} else {
+			b.WriteString(",")
 		}
 		b.WriteString("\n")
 	}

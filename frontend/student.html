@@ -100,6 +100,15 @@ textarea.inp:focus{outline:none;border-color:#3b82f6;box-shadow:0 0 0 3px rgba(5
 .post-medal{width:72px;height:72px;margin:0 auto;border-radius:50%;background:rgba(255,255,255,.18);border:2px solid rgba(255,255,255,.42);display:grid;place-items:center;font-size:34px;}
 .check-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));}
 .check-item{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-size:13.5px;font-weight:700;}
+.eval-item{padding:14px 0;border-bottom:1px solid #f1f5f9;}
+.eval-item:last-child{border-bottom:none;}
+.eval-rule{white-space:pre-line;font-size:13px;line-height:1.7;color:#64748b;margin:6px 0 10px;}
+.eval-score{width:96px;padding:9px 10px;border:1.5px solid #e2e8f0;border-radius:10px;font-size:15px;font-family:inherit;text-align:center;color:#1e293b;background:#fff;}
+.eval-score:focus{outline:none;border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,.14);}
+.eval-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+.peer-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #f1f5f9;}
+.peer-row:last-child{border-bottom:none;}
+.peer-row .btn{padding:8px 12px;font-size:13.5px;}
 </style>
 </head>
 <body>
@@ -116,6 +125,12 @@ var STUDENT = loadStudent() || { name:'', cls:'', no:'', guest:false };
 var readStats = { total:0, right:0, streak:0, best:0 };
 var readReasons = { dir:0, nodial:0, onlydev:0, nosmall:0, nobig:0, scale:0, generic:0 };
 var loginNotice = '';
+var EVAL_STATE = null;
+var EVAL_TARGET = '';
+var EVAL_BUSY = false;
+var EVAL_NOTICE = '';
+var CURRENT_VIEW = '';
+var EVAL_VIEW_NONCE = 0;
 
 function loadProgress(){
   try{ var p = JSON.parse(localStorage.getItem('bore_progress')||'null'); return Object.assign({}, DEFAULT_PROGRESS, p || {}); }
@@ -155,6 +170,7 @@ function logout(){
   readReasons = { dir:0, nodial:0, onlydev:0, nosmall:0, nobig:0, scale:0, generic:0 };
   resetRound();
   READ_TARGET = 5;
+  resetEvalClient();
   STUDENT = { name:'', cls:'', no:'', guest:false };
   NET.sid = null;
   loginNotice = '';
@@ -215,6 +231,7 @@ function apiPost(path, data, cb){
    只清 sid：进度和成绩留在本机，重新签到后一次性补传给老师。 */
 function handleKicked(){
   NET.sid = null;
+  resetEvalClient();
   try{ localStorage.removeItem('bore_sid'); }catch(e){}
   loginNotice = '老师重置了本堂课数据，请重新签到。你本机的进度和成绩还在，签到后会自动补传。';
   if(document.getElementById('inpName')){ refreshNetHint(); return; }
@@ -602,6 +619,7 @@ function openLightbox(src, alt){
   document.body.appendChild(div);
 }
 function render(view){
+  CURRENT_VIEW = view;
   closeLightbox();
   window.scrollTo(0,0);
   if(view==='login') viewLogin();
@@ -611,6 +629,7 @@ function render(view){
   else if(view==='struct') viewStruct();
   else if(view==='zero') viewZero();
   else if(view==='read') viewRead();
+  else if(view==='eval') viewEval();
   else if(view==='post') viewPost();
   else if(view==='report') viewReport();
 }
@@ -656,6 +675,7 @@ function viewLogin(){
     var no = document.getElementById('inpNo').value.trim();
     if(!n || !c){ alert('请填写班级和姓名'); return; }
     loginNotice = '';
+    resetEvalClient();
     STUDENT = { name:n, cls:c, no:no, guest:false };
     saveStudent(STUDENT);
 
@@ -675,6 +695,7 @@ function viewLogin(){
     });
   };
   document.getElementById('btnGuest').onclick = function(){
+    resetEvalClient();
     STUDENT = { name:'游客', cls:'体验', no:'', guest:true };
     render('dash');
   };
@@ -732,13 +753,14 @@ function viewDash(){
 
     '<div class="stage-head fade-up">'+
       '<span class="stage-pill mid">阶段二 · 课中实训</span>'+
-      '<span class="mut">已完成 '+midDone+' / 4</span>'+
+      '<span class="mut">核心已完成 '+midDone+' / 4 · 评价独立</span>'+
     '</div>'+
     '<div class="grid" style="grid-template-columns:1fr;">'+
       modCard('video','①','#0284c7','使用方法教学视频','观看《测量技术：内径百分表使用方法》演示视频，掌握规范操作流程。','已观看')+
       modCard('struct','②','#1d4ed8','结构认知','点击结构图的各个部件，认识名称、作用与选配要点。','已认知')+
       modCard('zero','③','#0d9488','模拟调零','按「选测头 → 预压 → 锁紧 → 环规对零 → 摆动找拐点」逐步操作。','已掌握')+
       modCard('read','④','#ea580c','动态表盘读数','指针位置随机出题，读孔径实际尺寸，即时判错并定位错因。','已练习')+
+      evalCardHtml()+
     '</div>'+
 
     '<div class="stage-head fade-up">'+
@@ -758,6 +780,10 @@ function viewDash(){
   ['pre','video','struct','zero','read'].forEach(function(id){
     document.getElementById('mod-'+id).onclick = function(){ render(id); };
   });
+  document.getElementById('mod-eval').onclick = function(){ render('eval'); };
+  if(NET.on && NET.sid && !STUDENT.guest){
+    fetchEvalState(function(){ refreshEvalDashBadge(); });
+  }
   document.getElementById('mod-post').onclick = function(){
     if(isPostUnlocked()){ render('post'); return; }
     var tip = document.getElementById('postLockTip');
@@ -1932,6 +1958,303 @@ function viewReport(){
   if(rtp) rtp.onclick = function(){ render('post'); };
   document.getElementById('backDash').onclick = function(){ render('dash'); };
   refreshNetHint();
+}
+
+/* ==================== 阶段二 · 评价（按人） ==================== */
+function resetEvalClient(){
+  EVAL_STATE = null;
+  EVAL_TARGET = '';
+  EVAL_BUSY = false;
+  EVAL_NOTICE = '';
+}
+function fetchEvalState(cb){
+  if(!NET.on || !NET.sid || STUDENT.guest){ if(cb) cb({ ok:false, err:true }); return; }
+  apiPost('/api/eval/state', { teacher:TEACHER, sid:NET.sid }, function(res){
+    if(res && res.ok) EVAL_STATE = res;
+    if(cb) cb(res || { ok:false });
+  });
+}
+function evalBadgeInfo(){
+  if(!NET.on || !NET.sid || STUDENT.guest) return { text:'需签到', done:false };
+  var st = EVAL_STATE;
+  if(!st || !st.me) return { text:'查看', done:false };
+  if(st.result && st.result.ready) return { text:'已出分 ✓', done:true };
+  if(st.self_scores) return { text:'已自评 ✓', done:true };
+  return { text:'待自评', done:false };
+}
+function refreshEvalDashBadge(){
+  var b = document.getElementById('evalBadge');
+  if(!b) return;
+  var info = evalBadgeInfo();
+  b.className = info.done ? 'badge-done' : 'badge-todo';
+  b.textContent = info.text;
+}
+function evalCardHtml(){
+  var info = evalBadgeInfo();
+  return '<div class="mod fade-up" id="mod-eval">'+
+    '<span class="'+(info.done?'badge-done':'badge-todo')+'" id="evalBadge">'+esc(info.text)+'</span>'+
+    '<div class="num" style="background:#7c3aed;">⑤</div>'+
+    '<h3>评价</h3><p>按人评价：自评 20% + 同学互评 20% + 师评 60%，三类分齐全后显示实得分和总分。评价独立，不影响课后总结解锁。</p>'+
+  '</div>';
+}
+function evalFormatScore(v){ return Number(v).toFixed(2); }
+function evalItemInputs(items, kind, saved){
+  var h = '';
+  for(var i=0;i<items.length;i++){
+    var it = items[i];
+    var val = (saved && saved.length===items.length) ? String(saved[i]) : '';
+    h += '<div class="eval-item">'+
+      '<div class="between"><b>'+esc(it.title)+'</b><span class="tag" style="margin:0;flex:none;">'+it.max+' 分</span></div>'+
+      '<div class="eval-rule">'+esc(it.rule)+'</div>'+
+      '<div class="eval-row"><span class="mut">得分（0–'+it.max+' 的整数）</span>'+
+        '<input class="eval-score" type="number" inputmode="numeric" min="0" max="'+it.max+'" step="1" placeholder="0–'+it.max+'" value="'+esc(val)+'" data-eval-'+kind+'="'+i+'">'+
+      '</div>'+
+    '</div>';
+  }
+  return h;
+}
+function evalShowMsg(which, text, ok){
+  var el = document.getElementById(which==='self' ? 'evalSelfMsg' : 'evalPeerMsg');
+  if(!el) return;
+  el.className = 'fb ' + (ok ? 'ok' : 'bad') + ' mt-s';
+  el.textContent = text;
+  el.style.display = '';
+}
+function evalCollectScores(kind, items){
+  var inputs = document.querySelectorAll('[data-eval-'+kind+']');
+  if(inputs.length !== items.length){
+    evalShowMsg(kind, '评分表未加载完整，请返回重试。', false);
+    return null;
+  }
+  var arr = [];
+  for(var i=0;i<items.length;i++){
+    var raw = String(inputs[i].value || '').trim();
+    if(!/^\d+$/.test(raw)){
+      evalShowMsg(kind, '「'+items[i].title+'」请输入 0 到 '+items[i].max+' 的整数。', false);
+      inputs[i].focus();
+      return null;
+    }
+    var n = parseInt(raw, 10);
+    if(n < 0 || n > items[i].max){
+      evalShowMsg(kind, '「'+items[i].title+'」的分数必须在 0 到 '+items[i].max+' 之间。', false);
+      inputs[i].focus();
+      return null;
+    }
+    arr.push(n);
+  }
+  return arr;
+}
+function viewEval(){
+  EVAL_VIEW_NONCE++;
+  var evalGen = EVAL_VIEW_NONCE;
+  var back = function(){ render('dash'); };
+  if(!NET.on || !NET.sid || STUDENT.guest){
+    app.innerHTML = '<div class="wrap" style="max-width:760px;">'+
+      backBar('阶段二 · 课中实训 · 评价','返回导航',back)+
+      '<div class="card fade-up"><h2 class="sec">评价需要先签到并连接课堂</h2>'+
+      '<p class="mut mt-s">评价包含本人自评、同学互评和老师师评；游客体验或离线模式没有互评名单和老师评分，不能在这里录分。</p>'+
+      '<button class="btn btn-primary btn-block mt" id="evalBackDash">返回实训导航</button></div></div>';
+    document.getElementById('evalBackDash').onclick = back;
+    return;
+  }
+  app.innerHTML = '<div class="wrap" style="max-width:820px;">'+
+    backBar('阶段二 · 课中实训 · 评价','返回导航',back)+
+    '<div class="card fade-up" id="evalRoot"><p class="mut">正在加载评价表…</p></div></div>';
+  fetchEvalState(function(res){
+    if(CURRENT_VIEW !== 'eval' || evalGen !== EVAL_VIEW_NONCE || !document.getElementById('evalRoot')) return;
+    if(!res || !res.ok){
+      var msg = (res && res.msg) ? res.msg : '加载失败，请检查网络连接后重试。';
+      app.innerHTML = '<div class="wrap" style="max-width:760px;">'+
+        backBar('阶段二 · 课中实训 · 评价','返回导航',back)+
+        '<div class="card fade-up"><div class="fb bad">'+esc(msg)+'</div>'+
+        '<button class="btn btn-primary btn-block mt" id="evalRetry">重新加载</button></div></div>';
+      document.getElementById('evalRetry').onclick = viewEval;
+      return;
+    }
+    EVAL_STATE = res;
+    renderEvalView();
+  });
+}
+function renderEvalView(){
+  var st = EVAL_STATE;
+  if(!st){ viewEval(); return; }
+  var rub = st.rubric || {};
+  var items = rub.items || [];
+  var weights = rub.weights || {};
+  var wSelf = Math.round((weights.self || 0.2) * 100);
+  var wPeer = Math.round((weights.peer || 0.2) * 100);
+  var wTeacher = Math.round((weights.teacher || 0.6) * 100);
+  var notice = EVAL_NOTICE; EVAL_NOTICE = '';
+
+  var selfHtml = evalItemInputs(items, 'self', st.self_scores);
+
+  var peers = st.peers || [];
+  var selectedPeer = null;
+  for(var pi=0; pi<peers.length; pi++){
+    if(peers[pi].eid === EVAL_TARGET) selectedPeer = peers[pi];
+  }
+  if(!selectedPeer) EVAL_TARGET = '';
+  var peerListHtml = '';
+  if(!peers.length){
+    peerListHtml = '<div class="mut">本班还没有其他已签到的同学；等同学签到后再来评价。</div>';
+  }else{
+    for(var j=0;j<peers.length;j++){
+      var p = peers[j];
+      var done = p.my_scores && p.my_scores.length===items.length;
+      peerListHtml += '<div class="peer-row">'+
+        '<div><b>'+esc((p.no ? p.no + ' ' : '') + p.name)+'</b> '+
+          '<span class="tag" style="margin:0;'+(done?'background:#dcfce7;color:#15803d;border-color:#bbf7d0;':'')+'">'+(done?'已评 ✓':'未评')+'</span></div>'+
+        '<button class="btn btn-ghost" data-eval-pick="'+esc(p.eid)+'">'+(done?'修改':'评价')+'</button>'+
+      '</div>';
+    }
+  }
+
+  var peerFormHtml = '';
+  if(selectedPeer){
+    var pname = (selectedPeer.no ? selectedPeer.no + ' ' : '') + selectedPeer.name;
+    peerFormHtml = '<div class="mt" id="evalPeerForm" style="padding-top:14px;border-top:1px solid #f1f5f9;">'+
+      '<div class="between"><h3 class="sec">给 '+esc(pname)+' 的互评</h3><button class="linkbtn" id="evalPeerCancel">取消</button></div>'+
+      evalItemInputs(items, 'peer', selectedPeer.my_scores)+
+      '<div id="evalPeerMsg" style="display:none;"></div>'+
+      '<button class="btn btn-primary btn-block mt" id="evalPeerSave">保存给 '+esc(pname)+' 的互评</button>'+
+    '</div>';
+  }
+
+  var res = st.result || {};
+  var resultHtml = '';
+  if(res.ready && res.weighted && res.peer_avg && items.length){
+    resultHtml += '<p class="mut mt-s">单项实得分 = 自评×'+wSelf+'% + 互评均分×'+wPeer+'% + 师评×'+wTeacher+'%。</p>'+
+      '<div style="overflow-x:auto;"><table class="tb"><thead><tr><th>评价项目</th><th>自评</th><th>互评均分</th><th>师评</th><th>实得分</th></tr></thead><tbody>';
+    for(var k=0;k<items.length;k++){
+      resultHtml += '<tr><td>'+esc(items[k].title)+'</td><td>'+res.self_scores[k]+'</td><td>'+evalFormatScore(res.peer_avg[k])+'</td><td>'+res.teacher_scores[k]+'</td><td><b>'+evalFormatScore(res.weighted[k])+'</b></td></tr>';
+    }
+    resultHtml += '</tbody></table></div>'+
+      '<div class="between mt"><span class="mut">总分（满分 100）</span><b style="font-size:26px;color:#15803d;">'+evalFormatScore(res.total)+'</b></div>';
+  }else{
+    var missing = [];
+    if(!(st.self_scores && st.self_scores.length===items.length)) missing.push('自评');
+    if(!(st.received_peer_count > 0)) missing.push('同学互评');
+    if(!st.teacher_done) missing.push('师评');
+    resultHtml = '<div class="fb warn mt-s">还没齐：缺 <b>'+esc(missing.join('、'))+'</b>。三边齐全后才显示总分，缺项不按 0 分补。</div>'+
+      '<p class="mut mt-s">自评：'+((st.self_scores && st.self_scores.length)?'已交':'未交')+' · 已收到互评 '+st.received_peer_count+' 份 · 师评：'+(st.teacher_done?'已交':'待老师评')+'。</p>';
+  }
+
+  app.innerHTML = ''+
+  '<div class="wrap" style="max-width:820px;">'+
+    backBar('阶段二 · 课中实训 · 评价','返回导航',function(){ render('dash'); })+
+    '<div class="card fade-up">'+
+      '<span class="stage-pill mid">按人评价</span>'+
+      '<h1 style="font-size:22px;font-weight:800;margin:10px 0 4px;">评价</h1>'+
+      '<p class="mut" style="margin:0;">按《内径百分表实训评价表》的 5 个项目打分：自评 '+wSelf+'% + 同学互评 '+wPeer+'% + 师评 '+wTeacher+'%。评价独立，<b>不影响课后总结解锁</b>。</p>'+
+      (notice ? '<div class="fb ok mt">'+esc(notice)+'</div>' : '')+
+    '</div>'+
+    '<div class="card fade-up mt">'+
+      '<div class="between"><h2 class="sec">① 我的自评</h2><span class="tag" style="margin:0;">原表：组内自评（'+wSelf+'%）</span></div>'+
+      '<p class="mut mt-s">给自己按 5 项打原始分，每项不超过配分。</p>'+
+      '<div class="mt-s">'+selfHtml+'</div>'+
+      '<div id="evalSelfMsg" style="display:none;"></div>'+
+      '<button class="btn btn-primary btn-block mt" id="evalSelfSave">保存我的自评</button>'+
+    '</div>'+
+    '<div class="card fade-up mt">'+
+      '<div class="between"><h2 class="sec">② 同学互评</h2><span class="tag" style="margin:0;">原表：组间互评（'+wPeer+'%）</span></div>'+
+      '<p class="mut mt-s">给同班其他已签到同学按人打分；点谁就给谁评。可评多位，也可以修改自己的上一版；你评过的每位同学只保留你最新的一份。</p>'+
+      '<div class="mt-s">'+peerListHtml+'</div>'+
+      peerFormHtml+
+    '</div>'+
+    '<div class="card fade-up mt">'+
+      '<h2 class="sec">③ 我的评价结果</h2>'+
+      resultHtml+
+    '</div>'+
+    '<div class="mut mt" style="text-align:center;">评价是独立板块，不改变「课前预习 + 4 个课中任务」的完成度和课后总结解锁条件。</div>'+
+  '</div>';
+
+  document.getElementById('evalSelfSave').onclick = saveEvalSelf;
+  Array.prototype.forEach.call(app.querySelectorAll('[data-eval-pick]'), function(btn){
+    btn.onclick = function(){
+      EVAL_TARGET = btn.getAttribute('data-eval-pick');
+      renderEvalView();
+      var f = document.getElementById('evalPeerForm');
+      if(f && f.scrollIntoView) f.scrollIntoView({ behavior:'smooth', block:'start' });
+    };
+  });
+  if(selectedPeer){
+    document.getElementById('evalPeerSave').onclick = saveEvalPeer;
+    document.getElementById('evalPeerCancel').onclick = function(){ EVAL_TARGET = ''; renderEvalView(); };
+  }
+}
+function saveEvalSelf(){
+  if(EVAL_BUSY) return;
+  var st = EVAL_STATE || {};
+  var items = (st.rubric || {}).items || [];
+  var scores = evalCollectScores('self', items);
+  if(!scores) return;
+  EVAL_BUSY = true;
+  var evalGen = EVAL_VIEW_NONCE;
+  var btn = document.getElementById('evalSelfSave');
+  if(btn){ btn.disabled = true; btn.textContent = '正在保存…'; }
+  apiPost('/api/eval/self', { teacher:TEACHER, sid:NET.sid, scores:scores }, function(res){
+    if(!res || !res.ok){
+      EVAL_BUSY = false;
+      if(btn){ btn.disabled = false; btn.textContent = '保存我的自评'; }
+      if(CURRENT_VIEW === 'eval' && evalGen === EVAL_VIEW_NONCE){
+        evalShowMsg('self', (res && res.msg) ? res.msg : '保存失败，请检查网络后重试。', false);
+      }
+      return;
+    }
+    EVAL_NOTICE = '我的自评已保存。';
+    fetchEvalState(function(r){
+      EVAL_BUSY = false;
+      if(r && r.ok){
+        EVAL_STATE = r;
+        if(CURRENT_VIEW === 'eval' && evalGen === EVAL_VIEW_NONCE) renderEvalView();
+        else refreshEvalDashBadge();
+      } else {
+        if(btn){ btn.disabled = false; btn.textContent = '保存我的自评'; }
+        if(CURRENT_VIEW === 'eval' && evalGen === EVAL_VIEW_NONCE){
+          evalShowMsg('self', '已保存，但刷新评价状态失败，请返回重进。', false);
+        }
+      }
+    });
+  });
+}
+function saveEvalPeer(){
+  if(EVAL_BUSY) return;
+  var st = EVAL_STATE || {};
+  var items = (st.rubric || {}).items || [];
+  var scores = evalCollectScores('peer', items);
+  if(!scores) return;
+  var target = EVAL_TARGET;
+  if(!target){ evalShowMsg('peer', '请先选一位同学。', false); return; }
+  EVAL_BUSY = true;
+  var evalGen = EVAL_VIEW_NONCE;
+  var btn = document.getElementById('evalPeerSave');
+  var btnLabel = btn ? btn.textContent : '保存互评';
+  if(btn){ btn.disabled = true; btn.textContent = '正在保存…'; }
+  apiPost('/api/eval/peer', { teacher:TEACHER, sid:NET.sid, target_eid:target, scores:scores }, function(res){
+    if(!res || !res.ok){
+      EVAL_BUSY = false;
+      if(btn){ btn.disabled = false; btn.textContent = btnLabel; }
+      if(CURRENT_VIEW === 'eval' && evalGen === EVAL_VIEW_NONCE){
+        evalShowMsg('peer', (res && res.msg) ? res.msg : '保存失败，请检查网络后重试。', false);
+      }
+      return;
+    }
+    EVAL_NOTICE = '同学互评已保存。';
+    fetchEvalState(function(r){
+      EVAL_BUSY = false;
+      if(r && r.ok){
+        EVAL_STATE = r;
+        EVAL_TARGET = target;
+        if(CURRENT_VIEW === 'eval' && evalGen === EVAL_VIEW_NONCE) renderEvalView();
+        else refreshEvalDashBadge();
+      } else {
+        if(btn){ btn.disabled = false; btn.textContent = btnLabel; }
+        if(CURRENT_VIEW === 'eval' && evalGen === EVAL_VIEW_NONCE){
+          evalShowMsg('peer', '已保存，但刷新评价状态失败，请返回重进。', false);
+        }
+      }
+    });
+  });
 }
 
 /* ==================== 公共：返回栏 ==================== */
