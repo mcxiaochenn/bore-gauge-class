@@ -44,6 +44,13 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/login", s.handleStudentLogin)
 	mux.HandleFunc("POST /api/report", s.handleStudentReport)
 
+	// 评价（按人）：自评/互评走学生 sid，师评走老师 Bearer Token
+	mux.HandleFunc("GET /api/eval/rubric", s.handleEvalRubric)
+	mux.HandleFunc("POST /api/eval/state", s.handleEvalState)
+	mux.HandleFunc("POST /api/eval/self", s.handleEvalSelf)
+	mux.HandleFunc("POST /api/eval/peer", s.handleEvalPeer)
+	mux.HandleFunc("POST /api/eval/teacher", s.handleEvalTeacher)
+
 	// 账号
 	mux.HandleFunc("POST /api/auth/login", s.handleAuthLogin)
 	mux.HandleFunc("GET /api/auth/me", s.handleAuthMe)
@@ -620,6 +627,136 @@ func (s *Server) handleStudentReport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "read_target": s.store.ReadTarget(teacher),
 	})
+}
+
+/* ---------------------------------------------------------------- 评价（按人） */
+
+func (s *Server) handleEvalRubric(w http.ResponseWriter, r *http.Request) {
+	rub := evalRubric()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "weights": rub.Weights, "items": rub.Items,
+	})
+}
+
+func (s *Server) handleEvalState(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Teacher string `json:"teacher"`
+		SID     string `json:"sid"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", "请求格式不对")
+		return
+	}
+	teacher := strings.TrimSpace(req.Teacher)
+	sid := strings.TrimSpace(req.SID)
+	if teacher == "" || sid == "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", "缺少班级标识或 sid")
+		return
+	}
+	state, err := s.store.EvalState(teacher, sid)
+	if err != nil {
+		writeEvalStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "rubric": evalRubric(),
+		"me": state.Me, "self_scores": state.SelfScores,
+		"received_peer_count": state.ReceivedPeerCount,
+		"teacher_done":        state.TeacherDone,
+		"peers":               state.Peers, "result": state.Result,
+	})
+}
+
+func (s *Server) handleEvalSelf(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Teacher string `json:"teacher"`
+		SID     string `json:"sid"`
+		Scores  []int  `json:"scores"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", "请求格式不对")
+		return
+	}
+	teacher := strings.TrimSpace(req.Teacher)
+	sid := strings.TrimSpace(req.SID)
+	if teacher == "" || sid == "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", "缺少班级标识或 sid")
+		return
+	}
+	if err := s.store.SetSelfEval(teacher, sid, req.Scores); err != nil {
+		writeEvalStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleEvalPeer(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Teacher   string `json:"teacher"`
+		SID       string `json:"sid"`
+		TargetEID string `json:"target_eid"`
+		Scores    []int  `json:"scores"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", "请求格式不对")
+		return
+	}
+	teacher := strings.TrimSpace(req.Teacher)
+	sid := strings.TrimSpace(req.SID)
+	target := strings.TrimSpace(req.TargetEID)
+	if teacher == "" || sid == "" || target == "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", "缺少班级标识、sid 或 target_eid")
+		return
+	}
+	if err := s.store.SetPeerEval(teacher, sid, target, req.Scores); err != nil {
+		writeEvalStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleEvalTeacher(w http.ResponseWriter, r *http.Request) {
+	name, _, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		TargetEID string `json:"target_eid"`
+		Scores    []int  `json:"scores"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", "请求格式不对")
+		return
+	}
+	target := strings.TrimSpace(req.TargetEID)
+	if target == "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", "缺少 target_eid")
+		return
+	}
+	if err := s.store.SetTeacherEval(name, target, req.Scores); err != nil {
+		writeEvalStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// writeEvalStoreError 把评价 Store 错误统一映射成 API 错误码。
+func writeEvalStoreError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, ErrUnknownTeacher):
+		writeErr(w, http.StatusNotFound, "unknown_teacher", "二维码已失效，请重新扫描老师提供的二维码")
+	case errors.Is(err, ErrUnknownSID):
+		writeErr(w, http.StatusNotFound, "unknown_sid", "本堂课没有你的签到记录，请重新签到")
+	case errors.Is(err, ErrUnknownEvalTarget):
+		writeErr(w, http.StatusNotFound, "unknown_target", "没有找到这位学生，请刷新页面后重试")
+	case errors.Is(err, ErrBadEvalTarget):
+		writeErr(w, http.StatusBadRequest, "bad_eval_target", "只能给同班的其他同学写互评")
+	case errors.Is(err, ErrBadEvalScores):
+		writeErr(w, http.StatusBadRequest, "bad_eval_scores", "评分必须是 5 个 0 到对应配分的整数")
+	default:
+		log.Printf("评价保存失败: %v", err)
+		writeErr(w, http.StatusInternalServerError, "storage", "数据保存失败，请稍后再试")
+	}
 }
 
 /* ---------------------------------------------------------------- 基础 */

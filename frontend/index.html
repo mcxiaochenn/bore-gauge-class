@@ -36,7 +36,7 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
 
 /* ---------- 弹层 ---------- */
 .modal{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:20px;z-index:95;}
-.modal-card{background:#fff;border-radius:16px;padding:22px;max-width:400px;width:100%;box-shadow:0 24px 60px -20px rgba(15,23,42,.45);}
+.modal-card{background:#fff;border-radius:16px;padding:22px;max-width:400px;width:100%;max-height:90vh;overflow-y:auto;box-shadow:0 24px 60px -20px rgba(15,23,42,.45);}
 .modal-card h3{margin:0 0 6px;font-size:17px;font-weight:800;}
 .modal-card .mut{font-size:12.5px;color:#64748b;}
 .modal-card label{display:block;font-size:12.5px;font-weight:600;color:#334155;margin:12px 0 6px;}
@@ -144,6 +144,18 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
   .wall{max-height:320px;}
   .kpis{grid-template-columns:repeat(2,1fr);}
 }
+.eval-summary{grid-column:1/-1;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:12px;padding:8px 12px;font-size:12.5px;color:#5b21b6;line-height:1.5;}
+.eval-top{margin-top:16px;padding-top:14px;border-top:1px solid #e2e8f0;}
+.eval-top h3{font-size:14px;margin:0 0 6px;}
+.eval-tbl{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px;}
+.eval-tbl th,.eval-tbl td{padding:6px 4px;border-bottom:1px solid #f1f5f9;text-align:left;vertical-align:middle;}
+.eval-tbl th{color:#64748b;font-weight:600;white-space:nowrap;font-size:11.5px;}
+.eval-tbl td.num{text-align:center;white-space:nowrap;}
+.eval-tbl td.eval-name{line-height:1.35;min-width:110px;}
+.eval-tbl input.eval-in{width:54px;padding:5px 4px;border:1.5px solid #e2e8f0;border-radius:8px;font-size:13px;text-align:center;font-family:inherit;}
+.eval-tbl input.eval-in:focus{outline:none;border-color:#93c5fd;}
+.eval-msg{font-size:12.5px;margin-top:8px;min-height:18px;}
+.eval-msg.ok{color:#15803d;}.eval-msg.bad{color:#b91c1c;}
 </style>
 </head>
 <body>
@@ -224,6 +236,7 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
       <div class="kpi"><span>结构认知</span><b id="kStruct">0%</b></div>
       <div class="kpi"><span>模拟调零</span><b id="kZero">0%</b></div>
       <div class="kpi"><span>平均正确率</span><b id="kRate">0%</b></div>
+      <div class="eval-summary" id="evalSummary">评价概况加载中…</div>
     </div>
 
     <section class="panel">
@@ -264,9 +277,10 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
 </div>
 
 <div class="modal" id="stuModal">
-  <div class="modal-card" style="max-width:480px;">
+  <div class="modal-card" style="max-width:620px;">
     <h3 id="stuName">学生</h3>
     <p class="mut" id="stuMeta"></p>
+    <div id="stuEval" style="margin-top:12px;"></div>
     <div id="stuReasons" style="margin-top:12px;"></div>
     <div class="modal-btns">
       <button class="btn btn-g" id="stuClose">关闭</button>
@@ -294,6 +308,8 @@ var ME = { username:'', role:'', default_pass:false };
 var lastStudents = {};
 var lastReadTarget = 5;
 var rtBusy = false;
+var EVAL_RUBRIC = null;
+var EVAL_STUDENT_SID = '';
 
 /* 角色：owner（超级管理员）> admin（管普通老师）> user（普通老师） */
 function roleRank(r){ return r === 'owner' ? 3 : (r === 'admin' ? 2 : (r === 'user' ? 1 : 0)); }
@@ -323,6 +339,7 @@ function topReason(reasons){
 function openStudent(sid){
   var s = lastStudents[sid];
   if(!s) return;
+  EVAL_STUDENT_SID = sid;
   $('stuName').textContent = (s.no ? s.no + ' ' : '') + s.name;
   $('stuMeta').textContent = s.cls + ' · 完成 ' + s.done + '/5 · 答题 ' + s.total + ' · 答对 ' + s.right +
     ' · 错题 ' + s.wrong + ' · 正确率 ' + (s.total ? s.rate + '%' : '—');
@@ -356,9 +373,110 @@ function openStudent(sid){
   }
   h += '</div>';
   $('stuReasons').innerHTML = h;
+  renderStudentEval(s);
   $('stuModal').style.display = 'flex';
 }
 function closeStudent(){ $('stuModal').style.display = 'none'; }
+
+/* ---------------- 评价（按人）：评价标准与师评 ---------------- */
+function evalNum(v){ return Number(v).toFixed(2); }
+
+function loadEvalRubric(cb){
+  api('/api/eval/rubric', {cache:'no-store'}).then(function(r){
+    if(!r.ok) throw new Error('rubric load failed');
+    return r.json();
+  }).then(function(d){
+    if(!d || !d.ok || !d.items || !d.items.length) throw new Error('bad rubric');
+    EVAL_RUBRIC = d;
+    if(cb) cb(true);
+  }).catch(function(){
+    if(cb) cb(false);
+  });
+}
+
+function renderStudentEval(s){
+  var box = $('stuEval');
+  if(!box) return;
+  var ev = s.evaluation || {};
+  if(!EVAL_RUBRIC || !EVAL_RUBRIC.items){
+    box.innerHTML = '<div class="eval-top"><h3>评价（按人）</h3><p class="mut">评价标准加载失败。 '+
+      '<button class="btn btn-g" id="evalRubricRetry" style="padding:5px 10px;font-size:12px;">重新加载</button></p></div>';
+    var rb = document.getElementById('evalRubricRetry');
+    if(rb) rb.onclick = function(){ loadEvalRubric(function(ok){ if(ok) renderStudentEval(s); }); };
+    return;
+  }
+  var items = EVAL_RUBRIC.items || [];
+  var ss = ev.self_scores || [];
+  var pa = ev.peer_avg || [];
+  var ts = ev.teacher_scores || [];
+  var wt = ev.weighted || [];
+  var ready = !!ev.ready;
+  var h = '<div class="eval-top"><h3>评价（按人） <span class="mut" style="font-weight:400;">自评 20% · 互评 20% · 师评 60%</span></h3>'+
+    '<p class="mut" style="margin:4px 0 0;line-height:1.6;">自评：'+(ss.length===items.length?'已交':'未交')+
+      ' · 互评：'+(ev.peer_count||0)+' 份'+(ev.peer_count>0?'（均分 '+pa.map(evalNum).join(' / ')+'）':'')+
+      ' · 师评：'+(ts.length===items.length?'已交':'未交')+
+      (ready?' · <b style="color:#15803d;">总分 '+evalNum(ev.total)+'</b>':' · 待出分')+'</p>'+
+    '<table class="eval-tbl"><thead><tr><th>评价项目</th><th>配分</th><th>自评</th><th>互评均分</th><th>师评</th><th>实得分</th></tr></thead><tbody>';
+  for(var i=0;i<items.length;i++){
+    h += '<tr><td class="eval-name">'+esc(items[i].title)+'</td><td class="num">'+items[i].max+'</td>'+
+      '<td class="num">'+(ss.length===items.length ? ss[i] : '—')+'</td>'+
+      '<td class="num">'+(pa.length===items.length ? evalNum(pa[i]) : '—')+'</td>'+
+      '<td class="num"><input class="eval-in" type="number" inputmode="numeric" min="0" max="'+items[i].max+'" step="1" placeholder="0–'+items[i].max+'" value="'+(ts.length===items.length?ts[i]:'')+'" data-teacher-eval="'+i+'"></td>'+
+      '<td class="num">'+(ready && wt.length===items.length ? evalNum(wt[i]) : '—')+'</td></tr>';
+  }
+  h += '</tbody></table><div class="eval-msg" id="evalSaveMsg"></div>'+
+    '<button class="btn btn-p" id="evalTeacherSave" style="width:100%;margin-top:6px;">保存师评</button></div>';
+  box.innerHTML = h;
+  var btn = $('evalTeacherSave');
+  if(btn) btn.onclick = function(){ saveTeacherEval(s.sid, s.eid); };
+}
+
+function saveTeacherEval(sid, eid){
+  if(!EVAL_RUBRIC || !EVAL_RUBRIC.items) return;
+  var items = EVAL_RUBRIC.items;
+  var inputs = document.querySelectorAll('#stuEval [data-teacher-eval]');
+  if(inputs.length !== items.length) return;
+  var scores = [];
+  var msg = $('evalSaveMsg');
+  for(var i=0;i<items.length;i++){
+    var raw = String(inputs[i].value || '').trim();
+    if(!/^\d+$/.test(raw) || Number(raw) > items[i].max){
+      if(msg){ msg.className='eval-msg bad'; msg.textContent='「'+items[i].title+'」请输入 0 到 '+items[i].max+' 的整数。'; }
+      inputs[i].focus();
+      return;
+    }
+    scores.push(parseInt(raw, 10));
+  }
+  var btn = $('evalTeacherSave');
+  if(btn){ btn.disabled = true; btn.textContent = '正在保存…'; }
+  api('/api/eval/teacher', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({target_eid:eid, scores:scores})
+  }).then(function(r){
+    if(r.status === 401){ handleExpired(); return null; }
+    return r.json().catch(function(){ return {}; }).then(function(j){ return {status:r.status, body:j}; });
+  }).then(function(res){
+    if(!res) return null;
+    if(res.status !== 200 || !res.body || !res.body.ok){
+      if(btn){ btn.disabled = false; btn.textContent = '保存师评'; }
+      var m = $('evalSaveMsg');
+      if(m){ m.className='eval-msg bad'; m.textContent=(res.body && res.body.msg) ? res.body.msg : '保存失败，请稍后重试。'; }
+      return null;
+    }
+    return refresh().then(function(d){
+      if(d && lastStudents[sid]){
+        openStudent(sid);
+        var m2 = $('evalSaveMsg');
+        if(m2){ m2.className='eval-msg ok'; m2.textContent='师评已保存。'; }
+      }
+    });
+  }).catch(function(){
+    if(btn){ btn.disabled = false; btn.textContent = '保存师评'; }
+    var m = $('evalSaveMsg');
+    if(m){ m.className='eval-msg bad'; m.textContent='保存失败，请检查网络。'; }
+  });
+}
 
 /* ---------------- 课堂设置：每轮读数题数 ---------------- */
 function syncRtSelect(v){
@@ -449,6 +567,11 @@ function startBoard(){
   prevSids = null;
   if(boardTimer) clearInterval(boardTimer);
   refresh();
+  loadEvalRubric(function(ok){
+    if(ok && EVAL_STUDENT_SID && lastStudents[EVAL_STUDENT_SID] && $('stuModal').style.display === 'flex'){
+      renderStudentEval(lastStudents[EVAL_STUDENT_SID]);
+    }
+  });
   boardTimer = setInterval(refresh, 3000);
 }
 
@@ -609,6 +732,16 @@ function render(d){
   $('kStruct').textContent = (n ? Math.round(sc/n*100) : 0) + '%';
   $('kZero').textContent = (n ? Math.round(zc/n*100) : 0) + '%';
 
+  var esc1 = 0, esc2 = 0, esc3 = 0, esc4 = 0, escPeer = 0;
+  students.forEach(function(s){
+    var ev = s.evaluation || {};
+    if(ev.self_scores && ev.self_scores.length) esc1++;
+    if(ev.teacher_scores && ev.teacher_scores.length) esc2++;
+    if(ev.ready) esc3++;
+    escPeer += (ev.peer_count || 0);
+  });
+  $('evalSummary').innerHTML = '<b>评价概况（按人）</b>：已自评 ' + esc1 + '/' + n + ' · 已收到互评 ' + escPeer + ' 份 · 已师评 ' + esc2 + '/' + n + ' · 已出分 ' + esc3 + '/' + n + '（评价独立，不影响课后总结）';
+
   /* 二维码 */
   var stuURL = getStudentURL();
   var warn = $('qrWarn');
@@ -646,7 +779,9 @@ function render(d){
     students.forEach(function(s){
       var isNew = prevSids && !prevSids[s.sid];
       var all = s.done === 5;
-      var sub = esc(s.cls) + ' · 读数 ' + s.total + ' 题';
+      var evsum = s.evaluation || {};
+      var evtag = evsum.ready ? ' · 评价 已出分' : ((evsum.self_scores && evsum.self_scores.length) ? ' · 已自评' : '');
+      var sub = esc(s.cls) + ' · 读数 ' + s.total + ' 题' + evtag;
       var title = (s.no ? esc(s.no) + ' ' : '') + esc(s.name);
       /* 有错题就直接写在卡片上：错几题 + 最主要的错因 */
       var wrongTxt = '';
@@ -732,17 +867,18 @@ function setConn(ok){
 }
 
 function refresh(){
-  api('/api/board', {cache:'no-store'})
+  return api('/api/board', {cache:'no-store'})
     .then(function(r){
       if(r.status === 401){ setConn(false); handleExpired(); return null; }
       return r.json();
     })
     .then(function(d){
-      if(!d) return;
+      if(!d) return null;
       render(d);
       setConn(true);
+      return d;
     })
-    .catch(function(){ setConn(false); });
+    .catch(function(){ setConn(false); return null; });
 }
 
 /* ---------------- 操作 ---------------- */
