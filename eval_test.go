@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -154,6 +155,36 @@ func TestBuildEvalView(t *testing.T) {
 		t.Fatalf("满分应 ready")
 	}
 	evalNear(t, "total[full]", *all.Total, 100)
+}
+
+func TestEvalMidpointUsesExactHalfUp(t *testing.T) {
+	// 第 2 项满分 25：自评 12、师评 23、8 份互评总和 69（7×9+6）。
+	// 互评均分 8.625，应为 12×0.2+8.625×0.2+23×0.6 = 17.925 -> 17.93（不是 17.92）。
+	peers := make(map[string]*EvalSheet, 8)
+	for i := 0; i < 8; i++ {
+		zero := 9
+		if i == 7 {
+			zero = 6
+		}
+		peers[fmt.Sprintf("p%d", i)] = &EvalSheet{Scores: []int{10, zero, 10, 10, 10}}
+	}
+	v := buildEvalView(&StudentEval{
+		Self:    &EvalSheet{Scores: []int{10, 12, 10, 10, 10}},
+		Peers:   peers,
+		Teacher: &EvalSheet{Scores: []int{10, 23, 10, 10, 10}},
+	})
+	if !v.Ready || v.Total == nil || v.PeerCount != 8 {
+		t.Fatalf("8 份互评应 ready: %+v", v)
+	}
+	evalNear(t, "peer_avg[zero]", v.PeerAvg[1], 8.625)
+	want := []float64{10, 17.93, 10, 10, 10}
+	for i := range want {
+		evalNear(t, "weighted[midpoint]", v.Weighted[i], want[i])
+	}
+	evalNear(t, "total[midpoint]", *v.Total, 57.93)
+	if got := fmt.Sprintf("%.2f", v.Weighted[1]); got != "17.93" {
+		t.Fatalf("17.925 应 half-up 到 17.93，实际 %s", got)
+	}
 }
 
 func TestEvalStoreFlowPersistenceReset(t *testing.T) {

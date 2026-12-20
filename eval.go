@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"math"
 	"sort"
 )
 
@@ -140,10 +139,6 @@ func cloneStudentEval(in *StudentEval) *StudentEval {
 	return out
 }
 
-func roundEvalScore(x float64) float64 {
-	return math.Round(x*100) / 100
-}
-
 func evalSheetValid(sheet *EvalSheet) bool {
 	return sheet != nil && validateEvalScores(sheet.Scores) == nil
 }
@@ -161,7 +156,7 @@ func buildEvalView(ev *StudentEval) EvalView {
 		view.TeacherScores = append([]int(nil), ev.Teacher.Scores...)
 	}
 
-	sums := make([]float64, len(evalItems))
+	sums := make([]int64, len(evalItems))
 	count := 0
 	for _, sheet := range ev.Peers {
 		if !evalSheetValid(sheet) {
@@ -169,7 +164,7 @@ func buildEvalView(ev *StudentEval) EvalView {
 		}
 		count++
 		for i, v := range sheet.Scores {
-			sums[i] += float64(v)
+			sums[i] += int64(v)
 		}
 	}
 	view.PeerCount = count
@@ -178,23 +173,26 @@ func buildEvalView(ev *StudentEval) EvalView {
 	}
 	avg := make([]float64, len(evalItems))
 	for i := range avg {
-		avg[i] = sums[i] / float64(count)
+		avg[i] = float64(sums[i]) / float64(count)
 	}
 	view.PeerAvg = avg
 
 	if len(view.SelfScores) == len(evalItems) && len(view.TeacherScores) == len(evalItems) {
+		// 用整数分子做精确的两位小数，避免 17.925 这种中点被 binary64 舍成 17.92。
+		// 单项分 = self/5 + (peerSum/n)/5 + 3*teacher/5
+		//        = (n*(self+3*teacher) + peerSum) / (5n)。
+		// 分（cents）用 half-up：floor((200*num + den) / (2*den))。
+		n := int64(count)
 		w := make([]float64, len(evalItems))
-		total := 0.0
+		totalCents := int64(0)
 		for i := range evalItems {
-			v := roundEvalScore(
-				float64(view.SelfScores[i])*evalSelfWeight +
-					avg[i]*evalPeerWeight +
-					float64(view.TeacherScores[i])*evalTeacherWeight,
-			)
-			w[i] = v
-			total += v
+			num := n*(int64(view.SelfScores[i])+3*int64(view.TeacherScores[i])) + sums[i]
+			den := 5 * n
+			cents := (200*num + den) / (2 * den)
+			w[i] = float64(cents) / 100
+			totalCents += cents
 		}
-		total = roundEvalScore(total)
+		total := float64(totalCents) / 100
 		view.Weighted = w
 		view.Total = &total
 		view.Ready = true

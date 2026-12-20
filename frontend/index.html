@@ -376,7 +376,7 @@ function openStudent(sid){
   renderStudentEval(s);
   $('stuModal').style.display = 'flex';
 }
-function closeStudent(){ $('stuModal').style.display = 'none'; }
+function closeStudent(){ $('stuModal').style.display = 'none'; EVAL_STUDENT_SID = ''; }
 
 /* ---------------- 评价（按人）：评价标准与师评 ---------------- */
 function evalNum(v){ return Number(v).toFixed(2); }
@@ -397,12 +397,19 @@ function loadEvalRubric(cb){
 function renderStudentEval(s){
   var box = $('stuEval');
   if(!box) return;
+  if(!s || s.sid !== EVAL_STUDENT_SID) return;
   var ev = s.evaluation || {};
   if(!EVAL_RUBRIC || !EVAL_RUBRIC.items){
     box.innerHTML = '<div class="eval-top"><h3>评价（按人）</h3><p class="mut">评价标准加载失败。 '+
       '<button class="btn btn-g" id="evalRubricRetry" style="padding:5px 10px;font-size:12px;">重新加载</button></p></div>';
     var rb = document.getElementById('evalRubricRetry');
-    if(rb) rb.onclick = function(){ loadEvalRubric(function(ok){ if(ok) renderStudentEval(s); }); };
+    if(rb) rb.onclick = function(){
+      loadEvalRubric(function(ok){
+        if(!ok) return;
+        var cur = lastStudents[EVAL_STUDENT_SID];
+        if(cur) renderStudentEval(cur);
+      });
+    };
     return;
   }
   var items = EVAL_RUBRIC.items || [];
@@ -429,6 +436,14 @@ function renderStudentEval(s){
   box.innerHTML = h;
   var btn = $('evalTeacherSave');
   if(btn) btn.onclick = function(){ saveTeacherEval(s.sid, s.eid); };
+}
+
+function evalTeacherSaveFail(sid, text){
+  if(EVAL_STUDENT_SID !== sid) return;
+  var btn = $('evalTeacherSave');
+  if(btn){ btn.disabled = false; btn.textContent = '保存师评'; }
+  var msg = $('evalSaveMsg');
+  if(msg){ msg.className='eval-msg bad'; msg.textContent=text; }
 }
 
 function saveTeacherEval(sid, eid){
@@ -459,22 +474,21 @@ function saveTeacherEval(sid, eid){
   }).then(function(res){
     if(!res) return null;
     if(res.status !== 200 || !res.body || !res.body.ok){
-      if(btn){ btn.disabled = false; btn.textContent = '保存师评'; }
-      var m = $('evalSaveMsg');
-      if(m){ m.className='eval-msg bad'; m.textContent=(res.body && res.body.msg) ? res.body.msg : '保存失败，请稍后重试。'; }
+      evalTeacherSaveFail(sid, (res.body && res.body.msg) ? res.body.msg : '保存失败，请稍后重试。');
       return null;
     }
     return refresh().then(function(d){
+      if(EVAL_STUDENT_SID !== sid || $('stuModal').style.display !== 'flex') return;
       if(d && lastStudents[sid]){
         openStudent(sid);
         var m2 = $('evalSaveMsg');
         if(m2){ m2.className='eval-msg ok'; m2.textContent='师评已保存。'; }
+      } else {
+        evalTeacherSaveFail(sid, '师评已保存，但刷新看板失败，请稍后重试或重新打开弹窗。');
       }
     });
   }).catch(function(){
-    if(btn){ btn.disabled = false; btn.textContent = '保存师评'; }
-    var m = $('evalSaveMsg');
-    if(m){ m.className='eval-msg bad'; m.textContent='保存失败，请检查网络。'; }
+    evalTeacherSaveFail(sid, '保存失败，请检查网络。');
   });
 }
 
@@ -549,6 +563,8 @@ function api(url, opts){
 }
 
 function showLogin(msg){
+  if($('stuModal')) $('stuModal').style.display = 'none';
+  EVAL_STUDENT_SID = '';
   stopBoard();
   $('app').style.display = 'none';
   $('loginView').style.display = 'flex';

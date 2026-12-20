@@ -129,6 +129,8 @@ var EVAL_STATE = null;
 var EVAL_TARGET = '';
 var EVAL_BUSY = false;
 var EVAL_NOTICE = '';
+var CURRENT_VIEW = '';
+var EVAL_VIEW_NONCE = 0;
 
 function loadProgress(){
   try{ var p = JSON.parse(localStorage.getItem('bore_progress')||'null'); return Object.assign({}, DEFAULT_PROGRESS, p || {}); }
@@ -617,6 +619,7 @@ function openLightbox(src, alt){
   document.body.appendChild(div);
 }
 function render(view){
+  CURRENT_VIEW = view;
   closeLightbox();
   window.scrollTo(0,0);
   if(view==='login') viewLogin();
@@ -2042,6 +2045,8 @@ function evalCollectScores(kind, items){
   return arr;
 }
 function viewEval(){
+  EVAL_VIEW_NONCE++;
+  var evalGen = EVAL_VIEW_NONCE;
   var back = function(){ render('dash'); };
   if(!NET.on || !NET.sid || STUDENT.guest){
     app.innerHTML = '<div class="wrap" style="max-width:760px;">'+
@@ -2056,7 +2061,7 @@ function viewEval(){
     backBar('阶段二 · 课中实训 · 评价','返回导航',back)+
     '<div class="card fade-up" id="evalRoot"><p class="mut">正在加载评价表…</p></div></div>';
   fetchEvalState(function(res){
-    if(!document.getElementById('evalRoot')) return;
+    if(CURRENT_VIEW !== 'eval' || evalGen !== EVAL_VIEW_NONCE || !document.getElementById('evalRoot')) return;
     if(!res || !res.ok){
       var msg = (res && res.msg) ? res.msg : '加载失败，请检查网络连接后重试。';
       app.innerHTML = '<div class="wrap" style="max-width:760px;">'+
@@ -2184,22 +2189,30 @@ function saveEvalSelf(){
   var scores = evalCollectScores('self', items);
   if(!scores) return;
   EVAL_BUSY = true;
+  var evalGen = EVAL_VIEW_NONCE;
   var btn = document.getElementById('evalSelfSave');
   if(btn){ btn.disabled = true; btn.textContent = '正在保存…'; }
   apiPost('/api/eval/self', { teacher:TEACHER, sid:NET.sid, scores:scores }, function(res){
     if(!res || !res.ok){
       EVAL_BUSY = false;
       if(btn){ btn.disabled = false; btn.textContent = '保存我的自评'; }
-      evalShowMsg('self', (res && res.msg) ? res.msg : '保存失败，请检查网络后重试。', false);
+      if(CURRENT_VIEW === 'eval' && evalGen === EVAL_VIEW_NONCE){
+        evalShowMsg('self', (res && res.msg) ? res.msg : '保存失败，请检查网络后重试。', false);
+      }
       return;
     }
     EVAL_NOTICE = '我的自评已保存。';
     fetchEvalState(function(r){
       EVAL_BUSY = false;
-      if(r && r.ok){ EVAL_STATE = r; renderEvalView(); }
-      else {
+      if(r && r.ok){
+        EVAL_STATE = r;
+        if(CURRENT_VIEW === 'eval' && evalGen === EVAL_VIEW_NONCE) renderEvalView();
+        else refreshEvalDashBadge();
+      } else {
         if(btn){ btn.disabled = false; btn.textContent = '保存我的自评'; }
-        evalShowMsg('self', '已保存，但刷新评价状态失败，请返回重进。', false);
+        if(CURRENT_VIEW === 'eval' && evalGen === EVAL_VIEW_NONCE){
+          evalShowMsg('self', '已保存，但刷新评价状态失败，请返回重进。', false);
+        }
       }
     });
   });
@@ -2213,6 +2226,7 @@ function saveEvalPeer(){
   var target = EVAL_TARGET;
   if(!target){ evalShowMsg('peer', '请先选一位同学。', false); return; }
   EVAL_BUSY = true;
+  var evalGen = EVAL_VIEW_NONCE;
   var btn = document.getElementById('evalPeerSave');
   var btnLabel = btn ? btn.textContent : '保存互评';
   if(btn){ btn.disabled = true; btn.textContent = '正在保存…'; }
@@ -2220,16 +2234,24 @@ function saveEvalPeer(){
     if(!res || !res.ok){
       EVAL_BUSY = false;
       if(btn){ btn.disabled = false; btn.textContent = btnLabel; }
-      evalShowMsg('peer', (res && res.msg) ? res.msg : '保存失败，请检查网络后重试。', false);
+      if(CURRENT_VIEW === 'eval' && evalGen === EVAL_VIEW_NONCE){
+        evalShowMsg('peer', (res && res.msg) ? res.msg : '保存失败，请检查网络后重试。', false);
+      }
       return;
     }
     EVAL_NOTICE = '同学互评已保存。';
     fetchEvalState(function(r){
       EVAL_BUSY = false;
-      if(r && r.ok){ EVAL_STATE = r; EVAL_TARGET = target; renderEvalView(); }
-      else {
+      if(r && r.ok){
+        EVAL_STATE = r;
+        EVAL_TARGET = target;
+        if(CURRENT_VIEW === 'eval' && evalGen === EVAL_VIEW_NONCE) renderEvalView();
+        else refreshEvalDashBadge();
+      } else {
         if(btn){ btn.disabled = false; btn.textContent = btnLabel; }
-        evalShowMsg('peer', '已保存，但刷新评价状态失败，请返回重进。', false);
+        if(CURRENT_VIEW === 'eval' && evalGen === EVAL_VIEW_NONCE){
+          evalShowMsg('peer', '已保存，但刷新评价状态失败，请返回重进。', false);
+        }
       }
     });
   });
