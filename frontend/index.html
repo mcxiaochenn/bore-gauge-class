@@ -141,10 +141,91 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
 @media(max-width:1100px){
   .app{grid-template-columns:1fr;height:auto;}
   .main{grid-template-rows:auto auto auto;}
-  .wall{max-height:320px;}
+  .wall,.eval-board{max-height:420px;}
   .kpis{grid-template-columns:repeat(2,1fr);}
+  .eb-kpis{grid-template-columns:repeat(2,1fr);}
+  .eb-charts{grid-template-columns:1fr;}
 }
-.eval-summary{grid-column:1/-1;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:12px;padding:8px 12px;font-size:12.5px;color:#5b21b6;line-height:1.5;}
+.eval-summary{grid-column:1/-1;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:12px;padding:8px 12px;font-size:12.5px;color:#5b21b6;line-height:1.5;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+.eval-sum-txt{flex:1;min-width:220px;}
+.eval-toggle-btn{flex:none;border:1px solid #c4b5fd;background:#fff;color:#5b21b6;border-radius:9px;padding:5px 12px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;transition:background .15s,color .15s,border-color .15s;}
+.eval-toggle-btn:hover{background:#ede9fe;}
+.eval-toggle-btn.active{background:linear-gradient(135deg,#6d28d9,#4f46e5);color:#fff;border-color:#6d28d9;}
+
+/* ---------- 主面板视图切换与班级评价总览 ---------- */
+.ph-left{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.view-tabs{display:inline-flex;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:10px;padding:2px;gap:2px;}
+.view-tab{border:none;background:transparent;color:#475569;font-size:13px;font-weight:700;padding:5px 12px;border-radius:8px;cursor:pointer;font-family:inherit;transition:background .15s,color .15s,box-shadow .15s;}
+.view-tab.active{background:#fff;color:#1d4ed8;box-shadow:0 1px 3px rgba(15,23,42,.1);}
+.eval-ctrls{display:none;align-items:center;gap:8px;flex-wrap:wrap;}
+.eval-ctrls.show{display:flex;}
+.eval-sel{padding:5px 9px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;font-family:inherit;color:#334155;background:#fff;cursor:pointer;}
+.eval-sel:focus{outline:none;border-color:#93c5fd;}
+
+.eval-board{flex:1;min-height:0;overflow-y:auto;padding-right:4px;display:flex;flex-direction:column;gap:12px;}
+.eval-board::-webkit-scrollbar{width:6px;}
+.eval-board::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:9px;}
+
+.eb-kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;flex:none;}
+.eb-kpi{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:9px 12px;}
+.eb-kpi span{display:block;font-size:11.5px;color:#64748b;}
+.eb-kpi b{display:block;font-size:21px;font-weight:800;color:#1e293b;line-height:1.25;margin-top:2px;font-variant-numeric:tabular-nums;}
+.eb-kpi.hi b{color:#15803d;}
+.eb-kpi.pr b{color:#6d28d9;}
+
+.eb-charts{display:grid;grid-template-columns:1fr 1.15fr;gap:10px;flex:none;}
+.eb-card{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;}
+.eb-card-t{font-size:12.5px;font-weight:800;color:#334155;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;}
+.eb-card-t small{font-weight:600;color:#64748b;font-size:11.5px;}
+.eb-dist-row{display:grid;grid-template-columns:82px 1fr 66px;align-items:center;gap:8px;font-size:12px;margin-bottom:6px;}
+.eb-dist-row:last-child{margin-bottom:0;}
+.eb-dist-lbl{color:#475569;font-weight:600;white-space:nowrap;}
+.eb-dist-bar{height:8px;border-radius:99px;background:#e2e8f0;overflow:hidden;}
+.eb-dist-bar>i{display:block;height:100%;border-radius:99px;transition:width .4s;}
+.eb-dist-val{text-align:right;color:#475569;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;}
+
+.eb-dim-row{display:grid;grid-template-columns:112px 1fr 86px;align-items:center;gap:8px;font-size:12px;margin-bottom:6px;}
+.eb-dim-row:last-child{margin-bottom:0;}
+.eb-dim-lbl{color:#475569;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.eb-dim-bar{height:8px;border-radius:99px;background:#e2e8f0;overflow:hidden;}
+.eb-dim-bar>i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#6366f1,#8b5cf6);transition:width .4s;}
+.eb-dim-val{text-align:right;color:#475569;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;}
+
+.eb-list-hd{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:800;color:#334155;margin-top:2px;}
+.eb-list-hd span{font-weight:500;color:#64748b;font-size:12px;}
+.eb-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:8px;align-content:start;}
+.eb-stu{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;cursor:pointer;transition:border-color .15s,box-shadow .15s;}
+.eb-stu:hover{border-color:#a5b4fc;box-shadow:0 8px 18px -14px rgba(79,70,229,.5);}
+.eb-stu.pending{background:#fafafa;border-style:dashed;}
+.eb-stu-top{display:flex;align-items:center;gap:8px;}
+.eb-rank{width:24px;height:24px;border-radius:7px;background:#f1f5f9;color:#475569;font-size:12px;font-weight:800;display:grid;place-items:center;flex:none;font-variant-numeric:tabular-nums;}
+.eb-rank.r1{background:#fef3c7;color:#b45309;}
+.eb-rank.r2{background:#e2e8f0;color:#334155;}
+.eb-rank.r3{background:#ffedd5;color:#c2410c;}
+.eb-stu-name{font-size:13.5px;font-weight:700;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.eb-stu-cls{font-size:11.5px;color:#64748b;white-space:nowrap;flex:none;}
+.eb-stu-score{margin-left:auto;font-size:16px;font-weight:800;font-variant-numeric:tabular-nums;flex:none;}
+.eb-stu-score.t-hi{color:#15803d;}
+.eb-stu-score.t-good{color:#1d4ed8;}
+.eb-stu-score.t-md{color:#c2410c;}
+.eb-stu-score.t-lo{color:#b91c1c;}
+.eb-stu-score.t-na{color:#94a3b8;font-size:12.5px;font-weight:700;}
+
+.eb-bar{height:8px;border-radius:99px;background:#f1f5f9;overflow:hidden;margin:7px 0 6px;}
+.eb-bar>i{display:block;height:100%;border-radius:99px;transition:width .4s;}
+.eb-bar>i.t-hi{background:linear-gradient(90deg,#16a34a,#22c55e);}
+.eb-bar>i.t-good{background:linear-gradient(90deg,#2563eb,#38bdf8);}
+.eb-bar>i.t-md{background:linear-gradient(90deg,#ea580c,#f59e0b);}
+.eb-bar>i.t-lo{background:linear-gradient(90deg,#dc2626,#f87171);}
+
+.eb-stu-sub{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11.5px;color:#64748b;flex-wrap:wrap;}
+.eb-miss{display:inline-flex;gap:4px;flex-wrap:wrap;}
+.eb-tag{padding:1px 6px;border-radius:6px;font-size:11px;font-weight:700;}
+.eb-tag.miss{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;}
+.eb-tag.ok{background:#f0fdf4;color:#15803d;border:1px solid #bbf7d0;}
+.eb-act{color:#4f46e5;font-weight:700;}
+.stu-ev-badge{color:#6d28d9;font-weight:700;}
+
 .eval-top{margin-top:16px;padding-top:14px;border-top:1px solid #e2e8f0;}
 .eval-top h3{font-size:14px;margin:0 0 6px;}
 .eval-tbl{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px;}
@@ -236,12 +317,32 @@ body{margin:0;font-family:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','N
       <div class="kpi"><span>结构认知</span><b id="kStruct">0%</b></div>
       <div class="kpi"><span>模拟调零</span><b id="kZero">0%</b></div>
       <div class="kpi"><span>平均正确率</span><b id="kRate">0%</b></div>
-      <div class="eval-summary" id="evalSummary">评价概况加载中…</div>
+      <div class="eval-summary" id="evalSummary">
+        <div class="eval-sum-txt" id="evalSummaryTxt">评价概况加载中…</div>
+        <button class="eval-toggle-btn" id="btnEvalView" type="button">班级分数总览</button>
+      </div>
     </div>
 
     <section class="panel">
-      <div class="ph"><h2>签到墙</h2><span class="mut" id="wallHint">等待学生扫码进入…</span></div>
+      <div class="ph">
+        <div class="ph-left">
+          <div class="view-tabs" id="viewTabs">
+            <button class="view-tab active" data-view="wall" type="button">签到墙</button>
+            <button class="view-tab" data-view="eval" type="button">评价分数总览</button>
+          </div>
+          <span class="mut" id="wallHint">等待学生扫码进入…</span>
+        </div>
+        <div class="eval-ctrls" id="evalCtrls">
+          <select class="eval-sel" id="evalClsSel" style="display:none;"><option value="">全部班级</option></select>
+          <select class="eval-sel" id="evalSortSel">
+            <option value="score">按总分降序</option>
+            <option value="no">按学号排序</option>
+            <option value="login">按签到顺序</option>
+          </select>
+        </div>
+      </div>
       <div class="wall" id="wall"></div>
+      <div class="eval-board" id="evalBoard" style="display:none;"></div>
     </section>
 
     <div class="two">
@@ -310,6 +411,10 @@ var lastReadTarget = 5;
 var rtBusy = false;
 var EVAL_RUBRIC = null;
 var EVAL_STUDENT_SID = '';
+var mainView = 'wall';
+var evalClsFilter = '';
+var evalSortBy = 'score';
+var lastBoardData = null;
 
 /* 角色：owner（超级管理员）> admin（管普通老师）> user（普通老师） */
 function roleRank(r){ return r === 'owner' ? 3 : (r === 'admin' ? 2 : (r === 'user' ? 1 : 0)); }
@@ -565,6 +670,10 @@ function api(url, opts){
 function showLogin(msg){
   if($('stuModal')) $('stuModal').style.display = 'none';
   EVAL_STUDENT_SID = '';
+  mainView = 'wall';
+  evalClsFilter = '';
+  lastBoardData = null;
+  applyMainViewUI();
   stopBoard();
   $('app').style.display = 'none';
   $('loginView').style.display = 'flex';
@@ -581,11 +690,15 @@ function startBoard(){
   $('pwdWarn').style.display = ME.default_pass ? 'block' : 'none';
   qrDone = false;
   prevSids = null;
+  applyMainViewUI();
   if(boardTimer) clearInterval(boardTimer);
   refresh();
   loadEvalRubric(function(ok){
     if(ok && EVAL_STUDENT_SID && lastStudents[EVAL_STUDENT_SID] && $('stuModal').style.display === 'flex'){
       renderStudentEval(lastStudents[EVAL_STUDENT_SID]);
+    }
+    if(ok && mainView === 'eval' && lastBoardData){
+      renderEvalBoard(lastBoardData);
     }
   });
   boardTimer = setInterval(refresh, 3000);
@@ -726,9 +839,260 @@ function drawQR(text){
   }
 }
 
+/* ---------------- 班级评价可视化总览 ---------------- */
+function sumArr(arr){
+  if(!arr || !arr.length) return null;
+  var t = 0;
+  for(var i=0;i<arr.length;i++){ t += Number(arr[i]) || 0; }
+  return t;
+}
+function scoreTone(v){
+  if(v >= 90) return 'hi';
+  if(v >= 80) return 'good';
+  if(v >= 60) return 'md';
+  return 'lo';
+}
+function applyMainViewUI(){
+  var isEval = mainView === 'eval';
+  var tabs = document.querySelectorAll('#viewTabs .view-tab');
+  Array.prototype.forEach.call(tabs, function(btn){
+    var active = btn.getAttribute('data-view') === mainView;
+    btn.className = 'view-tab' + (active ? ' active' : '');
+  });
+  var tbtn = $('btnEvalView');
+  if(tbtn){
+    tbtn.className = 'eval-toggle-btn' + (isEval ? ' active' : '');
+    tbtn.textContent = isEval ? '返回签到墙' : '班级分数总览';
+  }
+  if($('wall')) $('wall').style.display = isEval ? 'none' : '';
+  if($('evalBoard')) $('evalBoard').style.display = isEval ? '' : 'none';
+  if($('evalCtrls')) $('evalCtrls').className = 'eval-ctrls' + (isEval ? ' show' : '');
+}
+function setMainView(v){
+  mainView = (v === 'eval') ? 'eval' : 'wall';
+  applyMainViewUI();
+  if(lastBoardData){
+    updateWallHint(lastBoardData.students || []);
+    if(mainView === 'eval') renderEvalBoard(lastBoardData);
+  }
+}
+function updateWallHint(students){
+  var n = students.length;
+  if(mainView === 'eval'){
+    var readyCnt = 0;
+    students.forEach(function(s){ if(s.evaluation && s.evaluation.ready) readyCnt++; });
+    $('wallHint').textContent = n ? ('已出分 ' + readyCnt + '/' + n + ' 人 · 点学生录入/修改师评') : '等待学生扫码进入…';
+  }else{
+    $('wallHint').textContent = n ? ('共 ' + n + ' 人 · 点学生看错因与评价') : '等待学生扫码进入…';
+  }
+}
+function syncEvalClassSelect(students){
+  var sel = $('evalClsSel');
+  if(!sel) return;
+  var clsMap = {}, clsList = [];
+  students.forEach(function(s){
+    if(s.cls && !clsMap[s.cls]){ clsMap[s.cls] = 1; clsList.push(s.cls); }
+  });
+  clsList.sort();
+  if(clsList.length <= 1){
+    evalClsFilter = '';
+    sel.style.display = 'none';
+    return;
+  }
+  if(evalClsFilter && !clsMap[evalClsFilter]) evalClsFilter = '';
+  var curOpts = Array.prototype.map.call(sel.options, function(o){ return o.value; }).join('|');
+  var nextOpts = [''].concat(clsList).join('|');
+  if(curOpts !== nextOpts){
+    var h = '<option value="">全部班级（' + clsList.length + '个）</option>';
+    clsList.forEach(function(c){ h += '<option value="'+esc(c)+'">'+esc(c)+'</option>'; });
+    sel.innerHTML = h;
+  }
+  sel.value = evalClsFilter;
+  sel.style.display = '';
+}
+function renderEvalBoard(d){
+  var box = $('evalBoard');
+  if(!box || mainView !== 'eval') return;
+  var allStudents = (d && d.students) || [];
+  syncEvalClassSelect(allStudents);
+  var list = evalClsFilter ? allStudents.filter(function(s){ return s.cls === evalClsFilter; }) : allStudents.slice();
+  if(!list.length){
+    box.innerHTML = '<div class="empty">当前还没有学生签到，学生扫码并完成评价后，这里会实时展示班级整体分数可视化面板。</div>';
+    return;
+  }
+
+  var readyList = [];
+  var sumTotal = 0, maxScore = -1, minScore = 101, hiCnt = 0;
+  var buckets = [
+    {lbl:'90–100 优秀', color:'#22c55e', count:0},
+    {lbl:'80–89 良好',  color:'#3b82f6', count:0},
+    {lbl:'70–79 中等',  color:'#f59e0b', count:0},
+    {lbl:'60–69 及格',  color:'#f97316', count:0},
+    {lbl:'<60 待提高',  color:'#ef4444', count:0},
+    {lbl:'待出分',      color:'#94a3b8', count:0}
+  ];
+  var dimSums = [0,0,0,0,0], dimCnt = 0;
+
+  list.forEach(function(s){
+    var ev = s.evaluation || {};
+    if(ev.ready && typeof ev.total === 'number'){
+      var t = Number(ev.total);
+      readyList.push(s);
+      sumTotal += t;
+      if(t > maxScore) maxScore = t;
+      if(t < minScore) minScore = t;
+      if(t >= 90){ hiCnt++; buckets[0].count++; }
+      else if(t >= 80){ buckets[1].count++; }
+      else if(t >= 70){ buckets[2].count++; }
+      else if(t >= 60){ buckets[3].count++; }
+      else { buckets[4].count++; }
+      if(ev.weighted && ev.weighted.length === 5){
+        dimCnt++;
+        for(var i=0;i<5;i++) dimSums[i] += Number(ev.weighted[i]) || 0;
+      }
+    }else{
+      buckets[5].count++;
+    }
+  });
+
+  var rn = readyList.length;
+  var avgTxt = rn ? evalNum(sumTotal / rn) : '—';
+  var maxTxt = rn ? evalNum(maxScore) : '—';
+  var minTxt = rn ? evalNum(minScore) : '—';
+  var hiPct = rn ? Math.round(hiCnt / rn * 100) + '%' : '—';
+
+  /* ① 班级整体统计 KPI */
+  var h = '<div class="eb-kpis">'+
+    '<div class="eb-kpi pr"><span>已出分人数</span><b>'+rn+' / '+list.length+'</b></div>'+
+    '<div class="eb-kpi"><span>班级平均分</span><b>'+avgTxt+'</b></div>'+
+    '<div class="eb-kpi hi"><span>最高分</span><b>'+maxTxt+'</b></div>'+
+    '<div class="eb-kpi"><span>最低分</span><b>'+minTxt+'</b></div>'+
+    '<div class="eb-kpi hi"><span>优秀率（≥90）</span><b>'+hiPct+'</b></div>'+
+  '</div>';
+
+  /* ② 分数段分布 + 五项维度均分 */
+  h += '<div class="eb-charts">';
+  h += '<div class="eb-card"><div class="eb-card-t"><span>分数段分布</span><small>共 '+list.length+' 人</small></div>';
+  var bMax = 0;
+  buckets.forEach(function(b){ if(b.count > bMax) bMax = b.count; });
+  buckets.forEach(function(b){
+    var w = bMax > 0 ? Math.round(b.count / bMax * 100) : 0;
+    var pct = list.length ? Math.round(b.count / list.length * 100) : 0;
+    h += '<div class="eb-dist-row">'+
+      '<span class="eb-dist-lbl">'+esc(b.lbl)+'</span>'+
+      '<div class="eb-dist-bar"><i style="width:'+w+'%;background:'+b.color+';"></i></div>'+
+      '<span class="eb-dist-val">'+b.count+'人 ('+pct+'%)</span>'+
+    '</div>';
+  });
+  h += '</div>';
+
+  h += '<div class="eb-card"><div class="eb-card-t"><span>五项实训均分</span><small>'+(dimCnt ? '基于 '+dimCnt+' 名已出分同学' : '暂无已出分数据')+'</small></div>';
+  var rubItems = (EVAL_RUBRIC && EVAL_RUBRIC.items && EVAL_RUBRIC.items.length === 5) ? EVAL_RUBRIC.items : [
+    {title:'一、测量前期准备', max:15},
+    {title:'二、零位校对', max:25},
+    {title:'三、测量实操过程', max:25},
+    {title:'四、数据记录与判定', max:20},
+    {title:'五、量具保养与7S', max:15}
+  ];
+  for(var di=0; di<rubItems.length; di++){
+    var item = rubItems[di];
+    var avgD = dimCnt ? (dimSums[di] / dimCnt) : 0;
+    var pctD = (dimCnt && item.max > 0) ? Math.min(100, Math.round(avgD / item.max * 100)) : 0;
+    h += '<div class="eb-dim-row">'+
+      '<span class="eb-dim-lbl" title="'+esc(item.title)+'">'+esc(item.title)+'</span>'+
+      '<div class="eb-dim-bar"><i style="width:'+pctD+'%"></i></div>'+
+      '<span class="eb-dim-val">'+(dimCnt ? (avgD.toFixed(1)+' / '+item.max) : ('— / '+item.max))+'</span>'+
+    '</div>';
+  }
+  h += '</div></div>';
+
+  /* 排序计算与排名映射 */
+  var rankMap = {};
+  var byScore = readyList.slice().sort(function(a,b){
+    var d1 = (b.evaluation.total || 0) - (a.evaluation.total || 0);
+    if(d1 !== 0) return d1;
+    return (a.no || '').localeCompare(b.no || '', 'zh-CN');
+  });
+  byScore.forEach(function(s, idx){ rankMap[s.sid] = idx + 1; });
+
+  var sorted = list.slice();
+  if(evalSortBy === 'score'){
+    sorted.sort(function(a,b){
+      var ra = !!(a.evaluation && a.evaluation.ready);
+      var rb = !!(b.evaluation && b.evaluation.ready);
+      if(ra !== rb) return ra ? -1 : 1;
+      if(ra && rb){
+        var diff = (b.evaluation.total || 0) - (a.evaluation.total || 0);
+        if(diff !== 0) return diff;
+      }
+      return (a.no || a.name || '').localeCompare(b.no || b.name || '', 'zh-CN');
+    });
+  }else if(evalSortBy === 'no'){
+    sorted.sort(function(a,b){
+      var na = a.no || '', nb = b.no || '';
+      if(na !== nb) return na.localeCompare(nb, 'zh-CN', {numeric:true});
+      return (a.name || '').localeCompare(b.name || '', 'zh-CN');
+    });
+  }else{
+    sorted.sort(function(a,b){ return (a.login_at || 0) - (b.login_at || 0); });
+  }
+
+  /* ③ 班级全员个人分数可视化列表 */
+  h += '<div class="eb-list-hd"><div>班级同学评价分数明细（'+sorted.length+' 人）</div><span>点击任意同学卡片可查看五项明细或录入师评</span></div>';
+  h += '<div class="eb-list">';
+  sorted.forEach(function(s){
+    var ev = s.evaluation || {};
+    var ready = !!(ev.ready && typeof ev.total === 'number');
+    var total = ready ? Number(ev.total) : 0;
+    var tone = ready ? scoreTone(total) : 'na';
+    var rk = rankMap[s.sid];
+    var rkCls = rk === 1 ? ' r1' : (rk === 2 ? ' r2' : (rk === 3 ? ' r3' : ''));
+    var title = (s.no ? esc(s.no) + ' ' : '') + esc(s.name);
+    var barW = ready ? Math.max(0, Math.min(100, total)) : 0;
+
+    var hasSelf = !!(ev.self_scores && ev.self_scores.length);
+    var hasPeer = (ev.peer_count || 0) > 0;
+    var hasTeacher = !!(ev.teacher_scores && ev.teacher_scores.length);
+
+    var subHtml = '';
+    if(ready){
+      var selfSum = sumArr(ev.self_scores);
+      var peerSum = sumArr(ev.peer_avg);
+      var teacherSum = sumArr(ev.teacher_scores);
+      subHtml = '<span>自评 '+selfSum+' · 互评均 '+(peerSum !== null ? peerSum.toFixed(1) : '—')+' ('+ev.peer_count+'人) · 师评 '+teacherSum+'</span>'+
+        '<span class="eb-act">查看/改分 →</span>';
+    }else{
+      var tags = '<span class="eb-miss">';
+      tags += hasSelf ? '<span class="eb-tag ok">自评✓</span>' : '<span class="eb-tag miss">缺自评</span>';
+      tags += hasPeer ? '<span class="eb-tag ok">互评 '+ev.peer_count+'份</span>' : '<span class="eb-tag miss">缺互评</span>';
+      tags += hasTeacher ? '<span class="eb-tag ok">师评✓</span>' : '<span class="eb-tag miss">缺师评</span>';
+      tags += '</span>';
+      subHtml = tags + '<span class="eb-act">'+(hasTeacher ? '查看详情 →' : '去打师评 →')+'</span>';
+    }
+
+    h += '<div class="eb-stu'+(ready ? '' : ' pending')+'" data-sid="'+esc(s.sid)+'">'+
+      '<div class="eb-stu-top">'+
+        '<div class="eb-rank'+rkCls+'">'+(rk ? rk : '—')+'</div>'+
+        '<div class="eb-stu-name" title="'+title+'">'+title+'</div>'+
+        '<div class="eb-stu-cls">'+esc(s.cls)+'</div>'+
+        '<div class="eb-stu-score t-'+tone+'">'+(ready ? (evalNum(total)+' 分') : '待出分')+'</div>'+
+      '</div>'+
+      '<div class="eb-bar">'+(ready ? '<i class="t-'+tone+'" style="width:'+barW+'%"></i>' : '')+'</div>'+
+      '<div class="eb-stu-sub">'+subHtml+'</div>'+
+    '</div>';
+  });
+  h += '</div>';
+
+  box.innerHTML = h;
+  Array.prototype.forEach.call(box.querySelectorAll('.eb-stu[data-sid]'), function(el){
+    el.onclick = function(){ openStudent(el.getAttribute('data-sid')); };
+  });
+}
+
 /* ---------------- 渲染 ---------------- */
 function render(d){
   d = d || {};
+  lastBoardData = d;
   var students = d.students || [];
   $('sCount').textContent = d.count || 0;
   $('sOnline').textContent = d.online || 0;
@@ -748,15 +1112,16 @@ function render(d){
   $('kStruct').textContent = (n ? Math.round(sc/n*100) : 0) + '%';
   $('kZero').textContent = (n ? Math.round(zc/n*100) : 0) + '%';
 
-  var esc1 = 0, esc2 = 0, esc3 = 0, esc4 = 0, escPeer = 0;
+  var esc1 = 0, esc2 = 0, esc3 = 0, escPeer = 0, escSum = 0;
   students.forEach(function(s){
     var ev = s.evaluation || {};
     if(ev.self_scores && ev.self_scores.length) esc1++;
     if(ev.teacher_scores && ev.teacher_scores.length) esc2++;
-    if(ev.ready) esc3++;
+    if(ev.ready && typeof ev.total === 'number'){ esc3++; escSum += Number(ev.total); }
     escPeer += (ev.peer_count || 0);
   });
-  $('evalSummary').innerHTML = '<b>评价概况（按人）</b>：已自评 ' + esc1 + '/' + n + ' · 已收到互评 ' + escPeer + ' 份 · 已师评 ' + esc2 + '/' + n + ' · 已出分 ' + esc3 + '/' + n + '（评价独立，不影响课后总结）';
+  var avgBadge = esc3 ? (' · 班级均分 <b>' + evalNum(escSum / esc3) + '</b>') : '';
+  $('evalSummaryTxt').innerHTML = '<b>评价概况（按人）</b>：已自评 ' + esc1 + '/' + n + ' · 已收到互评 ' + escPeer + ' 份 · 已师评 ' + esc2 + '/' + n + ' · 已出分 ' + esc3 + '/' + n + avgBadge;
 
   /* 二维码 */
   var stuURL = getStudentURL();
@@ -785,7 +1150,7 @@ function render(d){
 
   /* 签到墙 */
   var wall = $('wall');
-  $('wallHint').textContent = n ? ('共 ' + n + ' 人 · 点学生看错因') : '等待学生扫码进入…';
+  updateWallHint(students);
   lastStudents = {};
   students.forEach(function(s){ lastStudents[s.sid] = s; });
   if(!n){
@@ -796,7 +1161,9 @@ function render(d){
       var isNew = prevSids && !prevSids[s.sid];
       var all = s.done === 5;
       var evsum = s.evaluation || {};
-      var evtag = evsum.ready ? ' · 评价 已出分' : ((evsum.self_scores && evsum.self_scores.length) ? ' · 已自评' : '');
+      var evtag = (evsum.ready && typeof evsum.total === 'number')
+        ? (' · <span class="stu-ev-badge">评价 ' + Number(evsum.total).toFixed(1) + '分</span>')
+        : ((evsum.self_scores && evsum.self_scores.length) ? ' · 已自评' : '');
       var sub = esc(s.cls) + ' · 读数 ' + s.total + ' 题' + evtag;
       var title = (s.no ? esc(s.no) + ' ' : '') + esc(s.name);
       /* 有错题就直接写在卡片上：错几题 + 最主要的错因 */
@@ -829,6 +1196,13 @@ function render(d){
   }
   prevSids = {};
   students.forEach(function(s){ prevSids[s.sid] = 1; });
+
+  /* 若当前在评价总览视图，同步刷新可视化面板 */
+  if(mainView === 'eval'){
+    renderEvalBoard(d);
+  }else{
+    syncEvalClassSelect(students);
+  }
 
   /* 课堂设置：读数题量跟着服务端走 */
   if(typeof d.read_target === 'number'){
@@ -939,6 +1313,18 @@ $('pwdNew2').addEventListener('keydown', function(e){ if(e.key === 'Enter') subm
 $('pwdModal').addEventListener('click', function(e){ if(e.target === $('pwdModal')) closePwd(); });
 
 $('rtSel').onchange = function(){ saveReadTarget(parseInt(this.value, 10)); };
+$('btnEvalView').onclick = function(){ setMainView(mainView === 'eval' ? 'wall' : 'eval'); };
+Array.prototype.forEach.call(document.querySelectorAll('#viewTabs .view-tab'), function(btn){
+  btn.onclick = function(){ setMainView(btn.getAttribute('data-view')); };
+});
+$('evalClsSel').onchange = function(){
+  evalClsFilter = this.value;
+  if(lastBoardData) renderEvalBoard(lastBoardData);
+};
+$('evalSortSel').onchange = function(){
+  evalSortBy = this.value;
+  if(lastBoardData) renderEvalBoard(lastBoardData);
+};
 $('stuClose').onclick = closeStudent;
 $('stuModal').addEventListener('click', function(e){ if(e.target === $('stuModal')) closeStudent(); });
 document.addEventListener('keydown', function(e){
